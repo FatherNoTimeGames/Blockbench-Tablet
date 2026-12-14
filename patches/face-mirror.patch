@@ -1,0 +1,194 @@
+diff --git a/js/texturing/textures.js b/js/texturing/textures.js
+index c7b11f9..5d8b970 100644
+--- a/js/texturing/textures.js
++++ b/js/texturing/textures.js
+@@ -713,0 +714,3 @@ export class Texture {
++		// A rapid undo can replace a pending image load from the last brush update.
++		// In that case the incoming bitmap needs to be copied back to the canvas.
++		if (dataUrl !== this.img.src) delete this.img.update_from_canvas;
+diff --git a/js/uv/uv.js b/js/uv/uv.js
+index 00fdbc6..d375a1c 100644
+--- a/js/uv/uv.js
++++ b/js/uv/uv.js
+@@ -0,0 +1 @@
++import { FaceMirror } from '../texturing/tablet_face_mirror';
+@@ -249 +250 @@ export const UVEditor = {
+-			if (Painter.current.face !== UVEditor.getSelectedFaces(null)[0]) {
++			if (!Painter.current.faceMirror && Painter.current.face !== UVEditor.getSelectedFaces(null)[0]) {
+@@ -2863,0 +2865,3 @@ Interface.definePanels(function() {
++				faceMirrorGuide() {
++					return this.mode === 'paint' && FaceMirror.guide(this.texture);
++				},
+@@ -5199,0 +5204,2 @@ Interface.definePanels(function() {
++							<div v-if="faceMirrorGuide" class="tablet-face-mirror-guide" :style="faceMirrorGuide"></div>
++
+--- a/js/texturing/painter.js
++++ b/js/texturing/painter.js
+@@ -0,0 +1 @@
++import { FaceMirror } from './tablet_face_mirror';
+@@ -142,0 +144,2 @@
++			const mirror = Painter.current.faceMirror;
++			if (mirror && (mirror.element !== data.element || mirror.key !== data.face || mirror.texture !== texture)) return;
+@@ -222,0 +226,5 @@
++		Painter.current.faceMirror = FaceMirror.start(texture, x, y, data);
++		if (Painter.current.faceMirror === false) {
++			Painter.paint_stroke_canceled = true;
++			return;
++		}
+@@ -245 +253 @@
+-		Painter.current.use_screen_projection = !!data && Toolbox.selected.brush?.screen_space && BarItems.screen_space_brush_projection.value;
++		Painter.current.use_screen_projection = !Painter.current.faceMirror && !!data && Toolbox.selected.brush?.screen_space && BarItems.screen_space_brush_projection.value;
+@@ -299,0 +308,5 @@
++		const mirror = Painter.current.faceMirror;
++		if (mirror) {
++			const [left, top, right, bottom] = mirror.bounds;
++			if (texture !== mirror.texture || x < left || y < top || x >= right || y >= bottom) return;
++		}
+@@ -337,0 +351 @@
++		delete Painter.current.faceMirror;
+@@ -442 +456 @@
+-		if (BarItems.brush_lock_mode.value == 'selected_faces' && Painter.current.element) {
++		if (!Painter.current.faceMirror && BarItems.brush_lock_mode.value == 'selected_faces' && Painter.current.element) {
+@@ -454 +468 @@
+-		if (Painter.mirror_painting && !is_opposite && !use_screen_projection) {
++		if (!Painter.current.faceMirror && Painter.mirror_painting && !is_opposite && !use_screen_projection) {
+@@ -486 +500 @@
+-			let rect = Painter.editing_area || Painter.setupRectFromFace(uvTag, texture);
++			let rect = Painter.current.faceMirror?.bounds || Painter.editing_area || Painter.setupRectFromFace(uvTag, texture);
+@@ -511 +525 @@
+-		if (TextureLayer.selected) {
++		if (TextureLayer.selected && !Painter.current.faceMirror) {
+@@ -516 +530 @@
+-		if (Painter.current.element instanceof Mesh) {
++		if (!Painter.current.faceMirror && Painter.current.element instanceof Mesh) {
+@@ -564 +578 @@
+-			let face_matrix = settings.paint_side_restrict.value && Painter.current.face_matrices[matrix_id];
++			let face_matrix = !Painter.current.faceMirror && settings.paint_side_restrict.value && Painter.current.face_matrices[matrix_id];
+@@ -1137 +1151 @@
+-			if (Toolbox.selected.brush?.pixel_perfect && BarItems.pixel_perfect_drawing.value && BarItems.slider_brush_size.get() == 1) {
++			if (!Painter.current.faceMirror && Toolbox.selected.brush?.pixel_perfect && BarItems.pixel_perfect_drawing.value && BarItems.slider_brush_size.get() == 1) {
+@@ -1884,17 +1898,2 @@
+-		let selection = Painter.current.texture.selection;
+-		let check_painting_area = settings.paint_side_restrict.value && Painter.editing_area && typeof Painter.editing_area === 'object';
+-		let is_smooth = x%1 != 0;
+-		Painter.scanCanvas(ctx, Math.floor(x)-Math.ceil(w)-2, Math.floor(y)-Math.ceil(h)-2, 2*w+3, 2*h+3, function (px, py, pixel) {
+-			if (
+-				check_painting_area &&
+-				(
+-					px+0.02 < Math.floor(Painter.editing_area[0]) ||
+-					py+0.02 < Math.floor(Painter.editing_area[1]) ||
+-					px+0.02 >= Painter.editing_area[2] ||
+-					py+0.02 >= Painter.editing_area[3]
+-				)
+-			) {
+-				return;
+-			}
+-			if (selection.allow(px, py) == 0) return;
+-
++		const is_smooth = x%1 != 0;
++		const opacityAt = (px, py) => {
+@@ -1927,15 +1926,5 @@
+-
+-			if (opacity > 0) {
+-				let result_color = editPx({
+-					r: pixel[0],
+-					g: pixel[1],
+-					b: pixel[2],
+-					a: pixel[3]/255
+-				}, opacity, px, py)
+-				pixel[0] = result_color.r
+-				pixel[1] = result_color.g
+-				pixel[2] = result_color.b
+-				pixel[3] = result_color.a*255
+-			}
+-			return pixel;
+-		});
++			return opacity;
++		};
++		Painter.paintBrushPixels(ctx, [
++			Math.floor(x)-Math.ceil(w)-2, Math.floor(y)-Math.ceil(h)-2, 2*w+3, 2*h+3
++		], opacityAt, editPx);
+@@ -1953,17 +1942,2 @@
+-		let selection = Painter.current.texture.selection;
+-		let check_painting_area = settings.paint_side_restrict.value && Painter.editing_area && typeof Painter.editing_area === 'object';
+-		let is_smooth = x%1 != 0;
+-		Painter.scanCanvas(ctx, Math.floor(x)-Math.ceil(w)-2, Math.floor(y)-Math.ceil(h)-2, 2*w+3, 2*h+3, function (px, py, pixel) {
+-			if (
+-				check_painting_area &&
+-				(
+-					px+0.02 < Math.floor(Painter.editing_area[0]) ||
+-					py+0.02 < Math.floor(Painter.editing_area[1]) ||
+-					px+0.02 >= Painter.editing_area[2] ||
+-					py+0.02 >= Painter.editing_area[3]
+-				)
+-			) {
+-				return;
+-			}
+-			if (selection.allow(px, py) == 0) return;
+-
++		const is_smooth = x%1 != 0;
++		const opacityAt = (px, py) => {
+@@ -1993,0 +1968,24 @@
++			return opacity;
++		};
++		Painter.paintBrushPixels(ctx, [
++			Math.floor(x)-Math.ceil(w)-2, Math.floor(y)-Math.ceil(h)-2, 2*w+3, 2*h+3
++		], opacityAt, editPx);
++	},
++	paintBrushPixels(ctx, [x, y, width, height], opacityAt, editPx) {
++		const selection = Painter.current.texture.selection;
++		const mirror = Painter.current.faceMirror;
++		function paintPixel(px, py, pixel, opacity) {
++			if (!(opacity > 0) || !selection.allow(px, py)) return;
++			const result = editPx({r: pixel[0], g: pixel[1], b: pixel[2], a: pixel[3]/255}, opacity, px, py);
++			return [result.r, result.g, result.b, result.a*255];
++		}
++
++		if (!mirror) {
++			const area = settings.paint_side_restrict.value && Painter.editing_area;
++			Painter.scanCanvas(ctx, x, y, width, height, (px, py, pixel) => {
++				if (area && (px+0.02 < Math.floor(area[0]) || py+0.02 < Math.floor(area[1]) ||
++					px+0.02 >= area[2] || py+0.02 >= area[3])) return;
++				return paintPixel(px, py, pixel, opacityAt(px, py));
++			});
++			return;
++		}
+@@ -1995,13 +1993,23 @@
+-			if (opacity > 0) {
+-				let result_color = editPx({
+-					r: pixel[0],
+-					g: pixel[1],
+-					b: pixel[2],
+-					a: pixel[3]/255
+-				}, opacity, px, py)
+-				pixel[0] = result_color.r
+-				pixel[1] = result_color.g
+-				pixel[2] = result_color.b
+-				pixel[3] = result_color.a*255
+-				return pixel;
+-			}
++		const [left, top, right, bottom] = mirror.bounds;
++		const horizontal = mirror.axis === 'x';
++		const sum = horizontal ? left + right - 1 : top + bottom - 1;
++		const clip = (x0, y0, x1, y1) => [
++			Math.max(left, x0), Math.max(top, y0), Math.min(right, x1), Math.min(bottom, y1)
++		];
++		const original = clip(x, y, x + width, y + height);
++		const reflection = horizontal
++			? clip(sum - (x + width - 1), y, sum - x + 1, y + height)
++			: clip(x, sum - (y + height - 1), x + width, sum - y + 1);
++		const layer = Painter.current.texture.getActiveLayer();
++		const mirroredOpacity = (px, py) => horizontal ? opacityAt(sum - px, py) : opacityAt(px, sum - py);
++		function scan(rect, paint) {
++			const [x0, y0, x1, y1] = rect;
++			if (x1 <= x0 || y1 <= y0) return;
++			layer?.expandTo([x0, y0], [x1, y1]);
++			Painter.scanCanvas(ctx, x0, y0, x1 - x0, y1 - y0, paint);
++		}
++		// Paint overlapping brush tips once, using the greater coverage at each pixel.
++		scan(original, (px, py, pixel) => paintPixel(px, py, pixel, Math.max(opacityAt(px, py), mirroredOpacity(px, py))));
++		scan(reflection, (px, py, pixel) => {
++			if (px >= original[0] && px < original[2] && py >= original[1] && py < original[3]) return;
++			return paintPixel(px, py, pixel, mirroredOpacity(px, py));
+@@ -2828,0 +2837 @@
++	FaceMirror.setup();

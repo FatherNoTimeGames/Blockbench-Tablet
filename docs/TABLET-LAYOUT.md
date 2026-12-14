@@ -6,7 +6,7 @@ Hide panels frees canvas space. On the desktop-style layout it collapses both si
 
 The interface starts at 80% for a fresh install and retains a custom scale across restarts. Scroll the tools vertically on short screens. Drag the dotted grip to float the bar anywhere in the workspace. Tap the grip to dock it again. The app remembers the floating position.
 
-Use the three dots under the grip → Customize Toolbar. Drag an item in the top row to reorder it, tap it for Remove, or choose another action from the categories below. Blockbench hides actions that do not apply to the active mode. Reset Toolbar restores the default list. The tablet patch corrects the comparison with default toolbars so reordering without changing the count also survives restart.
+Use the three dots under the grip → Customize Toolbar. Drag an item in the top row to reorder it, tap it for Remove, or choose another action from the categories below. Blockbench hides actions that do not apply to the active mode. In Paint, the **Face Mirror** shortcut opens the [face mirror options](INPUT.md#face-centered-mirror-paint). Reset Toolbar restores the default list. The tablet patch corrects the comparison with default toolbars so reordering without changing the count also survives restart.
 
 ## Tablet acceptance check
 

@@ -25,6 +25,8 @@ With a textured test mesh, paint short strokes and hold the S Pen in one place f
 
 ## Face-centered mirror paint
 
-**Proposed.** Select a face, choose horizontal or vertical symmetry, and preview the centerline against its UVs. For a first pass, use a rectangular UV face with a unique texture region. Both the original and reflected brush footprints should be clipped to that face. Reuse the same paint and undo path for the viewport and Texture panel. The latter needs a selected face because tapping a texel alone may not identify one face.
+**Implemented in 0.4.0.** In Paint mode, open **Face Mirror** on the quick bar and choose **Mirror Left ↔ Right** or **Mirror Top ↔ Bottom**. Tap a face in the 3D viewport to set the target. That tap only picks the face. The Texture panel shows the centerline. Paint or erase in either view. The stroke and its reflection are clipped to the same face and undo together. Use **Pick Another Face** to change targets, or **Turn Off Face Mirror** to return to regular painting.
 
-Blockbench already supports local element symmetry in 3D and a custom 2D texture origin. Neither chooses or clips to a specific face automatically. Start with Sol for rectangular faces and the shared 2D/3D workflow. Use Astra if the scope grows to irregular or triangulated UVs, where defining the symmetry axis and mapping across triangles need more design.
+Use a cube face or mesh quad whose UVs form an axis-aligned rectangle inside the texture. Use a unique UV region when each face needs independent paint. Faces sharing texels will show the same changes. Face Mirror takes precedence over standard mirror and brush lock settings for Brush and Eraser. It uses a texture-space brush and bypasses pixel-perfect corner cleanup during mirrored strokes. The pinned face clears when leaving the project.
+
+**Hardware check.** On a textured plane with a separate UV region, tap to pick the face, paint near one edge in the Texture panel, verify the reflection and clipping, then undo once. Switch axis and repeat with the S Pen in the 3D view.
