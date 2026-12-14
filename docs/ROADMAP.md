@@ -9,7 +9,7 @@
 | 0 | Project setup | Roadmap and first prototype criteria in the repo | Sol |
 | 1 | Offline APK | Install on the target tablet, launch in airplane mode, create a model, save a local .bbmodel, close the app, and reopen the file intact | Sol |
 | 2 | Touch and S Pen | Pen edits and paints while touch navigates in the viewport and 2D texture panel. A sustained pen stroke opens no menu. Full context actions remain reachable. | Sol for implementation. Astra if the event paths conflict. |
-| 3 | Tablet layout | Common tools and modifiers are comfortable to reach in landscape at normal display scaling | Sol |
+| 3 | [Tablet layout](TABLET-LAYOUT.md) | Common tools and modifiers are comfortable to reach in landscape at 80% scale | Sol |
 | 4 | Painting workflow | Paint the same texture in the 2D panel and 3D viewport with reliable pressure and responsive navigation | Sol |
 | 5 | Organic UV unwrap | Mark seams on a representative low-poly head, unwrap connected islands, and inspect a checker texture for distortion and unwanted splits or overlaps | Astra for algorithm selection and validation. Sol for established integration. |
 | 6 | Advanced UV editing | Evaluate relaxation, packing refinements, pinning, stitching, texel density, and pixel snapping against real meshes | Sol for standard controls. Astra for difficult geometry. |

@@ -1,0 +1,93 @@
+#work_screen.tablet-workspace {
+    --native-status-height: 26px;
+    --status-bar-height: calc(var(--native-status-height) + 59px);
+}
+
+body.is_mobile #work_screen.tablet-workspace {
+    --native-status-height: 31px;
+}
+
+.tablet-workspace #status_bar {
+    align-self: end;
+    height: var(--native-status-height);
+}
+
+#tablet-dock {
+    grid-area: status_bar;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    justify-content: safe center;
+    gap: 10px;
+    min-width: 0;
+    height: 59px;
+    padding: 3px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    background-color: var(--color-ui);
+    border-top: 1px solid var(--color-border);
+    scrollbar-width: none;
+}
+
+.tablet-dock-group {
+    display: flex;
+    flex: none;
+    gap: 4px;
+}
+
+#tablet-dock .tablet-dock-group[hidden] {
+    display: none;
+}
+
+#tablet-dock button {
+    display: grid;
+    place-items: center;
+    min-width: 54px;
+    height: 52px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background-color: var(--color-button);
+    color: var(--color-text);
+    touch-action: manipulation;
+}
+
+#tablet-dock button[aria-pressed="true"] {
+    background-color: var(--color-accent);
+    color: var(--color-accent_text);
+}
+
+#tablet-dock button[hidden] {
+    display: none;
+}
+
+#tablet-dock button:disabled {
+    opacity: .4;
+}
+
+#tablet-dock button:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+}
+
+body.is_mobile.is_landscape #panel_selector_bar {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+body.is_mobile.is_landscape #panel_selector_bar .panel_selector {
+    min-height: 46px;
+}
+
+body.is_mobile #work_screen.tablet-workspace.tablet-panel-focus {
+    grid-template-rows: auto minmax(200px, 5000px) var(--status-bar-height);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "toolbar" "center" "status_bar";
+}
+
+body.is_mobile #work_screen.tablet-workspace.tablet-panel-focus #panel_selector_bar {
+    display: none;
+}
+
+body.is_mobile.is_landscape #work_screen.tablet-workspace.tablet-panel-focus #center {
+    flex-direction: row;
+}
