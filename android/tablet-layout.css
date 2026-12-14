@@ -60,6 +60,8 @@
 }
 #tablet-dock .side_menu_tool > .icon:not(.action_more_options) {
     flex: 0 0 44px;
+    width: 100%;
+    text-align: center;
     line-height: 44px;
 }
 #tablet-dock .side_menu_tool > .action_more_options {

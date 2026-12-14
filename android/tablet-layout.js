@@ -124,6 +124,13 @@
                 const id = node.getAttribute('toolbar_item');
                 const item = BarItems[id];
                 if (!item) continue;
+                // Give the primary icon its own touch target. Chromium otherwise
+                // favors the nested dropdown when both targets are nearby.
+                const primary = node.querySelector('.side_menu_tool > .icon:not(.action_more_options)');
+                if (primary && !primary.onclick) primary.onclick = event => {
+                    event.stopPropagation();
+                    item.trigger(event);
+                };
                 node.setAttribute('aria-label', item.name);
                 const key = id.slice(7);
                 if (id === 'tablet_panels') {
