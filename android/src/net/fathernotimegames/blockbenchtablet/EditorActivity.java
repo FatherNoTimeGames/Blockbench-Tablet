@@ -3,6 +3,9 @@ package net.fathernotimegames.blockbenchtablet;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -18,9 +21,15 @@ import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -29,10 +38,13 @@ public final class EditorActivity extends Activity {
     private static final String ROOT = "/editor/";
     private static final int OPEN_MODEL = 1;
     private static final int SAVE_MODEL = 2;
+    private static final int RECENT_LIMIT = 20;
+    private static final int READ_GRANT = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor();
     private WebView editor;
     private ValueCallback<Uri[]> openCallback;
     private String pendingProject;
+    private String pendingProjectName;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -125,6 +137,30 @@ public final class EditorActivity extends Activity {
 
     private final class ProjectStorage {
         @JavascriptInterface
+        public String recentProjects() {
+            return recentDocuments().toString();
+        }
+
+        @JavascriptInterface
+        public void openRecent(String documentId) {
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing() || openCallback != null || pendingProject != null) {
+                    return;
+                }
+                JSONArray recent = recentDocuments();
+                for (int index = 0; index < recent.length(); index++) {
+                    JSONObject entry = recent.optJSONObject(index);
+                    if (entry != null && entry.optString("id").equals(documentId)) {
+                        Uri uri = Uri.parse(documentId);
+                        String name = entry.optString("name");
+                        fileWriter.execute(() -> readRecent(uri, name));
+                        return;
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void saveProject(String name, String content) {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) {
@@ -135,6 +171,7 @@ public final class EditorActivity extends Activity {
                     return;
                 }
                 pendingProject = content;
+                pendingProjectName = name;
                 Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/octet-stream")
@@ -153,7 +190,13 @@ public final class EditorActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == OPEN_MODEL) {
-            finishOpen(result == RESULT_OK ? selectedDocuments(data) : null);
+            Uri[] opened = result == RESULT_OK ? selectedDocuments(data) : null;
+            if (opened != null) {
+                for (Uri uri : opened) {
+                    rememberDocument(uri, null, data.getFlags());
+                }
+            }
+            finishOpen(opened);
         } else if (request == SAVE_MODEL && pendingProject != null) {
             Uri destination = result == RESULT_OK && data != null ? data.getData() : null;
             if (destination == null) {
@@ -162,7 +205,9 @@ public final class EditorActivity extends Activity {
                 return;
             }
             String content = pendingProject;
-            fileWriter.execute(() -> writeProject(destination, content));
+            String name = pendingProjectName;
+            int flags = data.getFlags();
+            fileWriter.execute(() -> writeProject(destination, content, name, flags));
         }
     }
 
@@ -180,7 +225,7 @@ public final class EditorActivity extends Activity {
         return documents;
     }
 
-    private void writeProject(Uri destination, String content) {
+    private void writeProject(Uri destination, String content, String name, int flags) {
         try (OutputStream stream = getContentResolver().openOutputStream(destination, "wt")) {
             if (stream == null) {
                 throw new IOException("Document provider returned no output stream");
@@ -192,7 +237,114 @@ public final class EditorActivity extends Activity {
             runOnUiThread(() -> completeWrite(false));
             return;
         }
-        runOnUiThread(() -> completeWrite(true));
+        runOnUiThread(() -> {
+            rememberDocument(destination, name, flags);
+            completeWrite(true);
+        });
+    }
+
+    private SharedPreferences projectPreferences() {
+        return getSharedPreferences("projects", MODE_PRIVATE);
+    }
+
+    private JSONArray recentDocuments() {
+        try {
+            return new JSONArray(projectPreferences().getString("recent", "[]"));
+        } catch (JSONException error) {
+            Log.w("BlockbenchTablet", "Could not decode recent projects", error);
+            return new JSONArray();
+        }
+    }
+
+    private String documentName(Uri uri, String fallback) {
+        try (Cursor cursor = getContentResolver().query(
+                uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) {
+                return cursor.getString(0);
+            }
+        } catch (RuntimeException error) {
+            Log.w("BlockbenchTablet", "Could not read document name", error);
+        }
+        return fallback;
+    }
+
+    private void rememberDocument(Uri uri, String fallback, int flags) {
+        if (uri == null || !"content".equals(uri.getScheme()) || (flags & READ_GRANT) == 0) {
+            return;
+        }
+        String name = documentName(uri, fallback);
+        if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".bbmodel")) {
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri, READ_GRANT);
+            updateRecent(uri, name);
+        } catch (SecurityException error) {
+            Log.w("BlockbenchTablet", "Provider does not allow reopening this document", error);
+        }
+    }
+
+    private void updateRecent(Uri uri, String name) {
+        String id = uri.toString();
+        JSONArray previous = recentDocuments();
+        JSONArray next = new JSONArray();
+        try {
+            next.put(new JSONObject().put("id", id).put("name", name));
+            for (int index = 0; index < previous.length(); index++) {
+                JSONObject entry = previous.optJSONObject(index);
+                if (entry == null || entry.optString("id").equals(id)) {
+                    continue;
+                }
+                if (next.length() < RECENT_LIMIT) {
+                    next.put(entry);
+                } else {
+                    try {
+                        getContentResolver().releasePersistableUriPermission(
+                                Uri.parse(entry.getString("id")), READ_GRANT);
+                    } catch (SecurityException error) {
+                        Log.d("BlockbenchTablet", "Document permission already expired", error);
+                    }
+                }
+            }
+        } catch (JSONException error) {
+            Log.w("BlockbenchTablet", "Could not update recent projects", error);
+            return;
+        }
+        projectPreferences().edit().putString("recent", next.toString()).apply();
+        if (!isDestroyed()) {
+            editor.evaluateJavascript("window.dispatchEvent(new Event('tablet-recent-changed'))", null);
+        }
+    }
+
+    private void readRecent(Uri uri, String name) {
+        try (InputStream stream = getContentResolver().openInputStream(uri)) {
+            if (stream == null) {
+                throw new IOException("Document provider returned no input stream");
+            }
+            InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8);
+            StringBuilder content = new StringBuilder();
+            char[] buffer = new char[8192];
+            int length;
+            while ((length = reader.read(buffer)) != -1) {
+                content.append(buffer, 0, length);
+            }
+            String displayName = documentName(uri, name);
+            runOnUiThread(() -> {
+                if (!isDestroyed()) {
+                    updateRecent(uri, displayName);
+                    editor.evaluateJavascript("window.dispatchEvent(new CustomEvent('tablet-open-project',"
+                            + "{detail:{name:" + JSONObject.quote(displayName)
+                            + ",content:" + JSONObject.quote(content.toString()) + "}}))", null);
+                }
+            });
+        } catch (IOException | SecurityException error) {
+            Log.w("BlockbenchTablet", "Could not reopen recent project", error);
+            runOnUiThread(() -> {
+                if (!isDestroyed()) {
+                    notifyUser("Could not reopen this project. Use Open Model to locate it.");
+                }
+            });
+        }
     }
 
     private void completeWrite(boolean saved) {

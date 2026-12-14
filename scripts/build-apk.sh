@@ -20,8 +20,9 @@ fi
 (
     cd "$source_dir"
     test "$(git rev-parse HEAD)" = "$upstream_sha"
-    git restore js/file_system.ts
+    git restore js/file_system.ts js/interface/start_screen.ts
     git apply --unidiff-zero "$root/patches/project-storage.patch"
+    git apply --unidiff-zero "$root/patches/recent-projects.patch"
     npm ci --ignore-scripts
     npm run build-web
 )

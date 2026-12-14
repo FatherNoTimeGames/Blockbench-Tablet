@@ -1,0 +1,47 @@
+diff --git a/js/interface/start_screen.ts b/js/interface/start_screen.ts
+index e356ce4..cc7d744 100644
+--- a/js/interface/start_screen.ts
++++ b/js/interface/start_screen.ts
+@@ -219,0 +220,18 @@ onVueSetup(async function() {
++	const tabletStorage = (window as typeof window & {
++		TabletProjectStorage?: {
++			recentProjects?: () => string;
++			openRecent?: (id: string) => void;
++		};
++	}).TabletProjectStorage;
++	const hasTabletRecents = typeof tabletStorage?.recentProjects === 'function';
++	function readTabletRecents(): {id: string, name: string}[] {
++		return hasTabletRecents ? JSON.parse(tabletStorage.recentProjects()) : [];
++	}
++
++	if (hasTabletRecents) {
++		window.addEventListener('tablet-open-project', (event: CustomEvent) => {
++			const { name, content } = event.detail;
++			loadModelFile({ name, path: name, content: content.replace(/^\uFEFF/, '') });
++		});
++	}
++
+@@ -227,0 +246,2 @@ onVueSetup(async function() {
++			hasTabletRecents,
++			tabletRecents: readTabletRecents(),
+@@ -282,0 +303,3 @@ onVueSetup(async function() {
++			openTabletRecent(id: string) {
++				tabletStorage.openRecent(id);
++			},
+@@ -415,0 +439,5 @@ onVueSetup(async function() {
++			if (hasTabletRecents) {
++				window.addEventListener('tablet-recent-changed', () => {
++					this.tabletRecents = readTabletRecents();
++				});
++			}
+@@ -553 +581,9 @@ onVueSetup(async function() {
+-							<h2 v-if="isApp">${tl('mode.start.recent')}</h2>
++							<h2 v-if="isApp || hasTabletRecents">${tl('mode.start.recent')}</h2>
++							<div v-if="hasTabletRecents && !redact_names" style="margin-bottom: 12px;">
++								<ul>
++									<li v-for="project in tabletRecents" :key="project.id" style="margin-top: 6px;">
++										<button style="width: 100%; min-height: 40px; text-align: left; overflow-wrap: anywhere;"
++											@click="openTabletRecent(project.id)">{{ project.name }}</button>
++									</li>
++								</ul>
++							</div>

@@ -16,3 +16,9 @@ The pinned upstream source, the patch, the Android wrapper, and the build script
 4. Try canceling a save and verify that the editor still allows you to retry the save.
 
 The prototype focuses on .bbmodel projects. Other exports still use Blockbench's web download path. Input and layout work are tracked in the [roadmap](ROADMAP.md).
+
+## Recent projects
+
+The start page now shows a **Recent Projects** list alongside the existing **Open Model** button. It keeps up to 20 local .bbmodel documents, ordered by last access. Saving a project or selecting one in the picker adds it when the provider grants persistent read access. A recent entry reopens the original document and moves to the top. If a document becomes unavailable, use **Open Model** to locate it again.
+
+For the next tablet check, install the update, turn on airplane mode, save a cube locally, and close the app. Reopen that project from **Recent Projects**, then open another .bbmodel through the picker and verify that both names appear after restarting. Test with locally stored files because cloud-backed documents can require a connection.
