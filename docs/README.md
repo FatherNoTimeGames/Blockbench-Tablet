@@ -5,6 +5,7 @@ Adapt the Blockbench web editor into an offline Android APK for making low-poly 
 - [Status and next task](STATUS.md)
 - [Android build and tablet check](ANDROID.md)
 - [Roadmap and model switching](ROADMAP.md)
+- [Plugin evaluation](PLUGINS.md)
 - [Input and painting requirements](INPUT.md)
 
 Start each session with the status page and read the relevant sections and diffs. Use this folder as the source of truth. Follow Read → Discuss → Decide → Document → Verify. Label decisions confirmed, provisional, open, or deferred. Record each decision and its reason once and link to it elsewhere. Bring major design and scope choices back to Tanner.
