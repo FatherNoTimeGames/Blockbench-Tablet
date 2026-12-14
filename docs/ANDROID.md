@@ -11,7 +11,7 @@ The pinned upstream source, the patch, the Android wrapper, and the build script
 ## Tablet check
 
 1. Download and install the APK, then turn on airplane mode before the first launch.
-2. In Blockbench, start a General Model and add a cube. Use the File menu to save a Blockbench project to Downloads through Android's picker.
+2. In Blockbench, start a Generic Model and add a cube. Use File → Save Project to save the .bbmodel to Downloads through Android's picker.
 3. Close the app, reopen it in airplane mode, and use File → Open Model to open that .bbmodel. Verify the cube is intact.
 4. Try canceling a save and verify that the editor still allows you to retry the save.
 
