@@ -1,14 +1,15 @@
 # Status
 
-**Milestone:** Phase 0 project setup. **Phase:** Planning. The initial docs capture the agreed direction and a provisional roadmap.
+**Milestone:** Phase 1 offline APK. **Phase:** Prototype and tablet verification.
+**Verified locally:** APK build and signature verification passed. The Blockbench editor opened with external requests blocked and saved and reopened a cube in headless Chromium with a simulated Android save bridge.
 
 **Recent decisions:** Build on Blockbench, share pen and touch behavior across painting views, and use Sol by default with targeted Astra escalation. Details live in the [roadmap](ROADMAP.md) and [input requirements](INPUT.md).
 
 **Known issue:** Pen hold in the Texture panel can trigger a context menu. Device behavior still needs verification in the APK.
 
-**Open questions:** Upstream baseline and build path, Android local file integration, which stylus events arrive reliably in WebView, and the organic unwrap implementation.
+**Open questions:** Offline round trip on the Galaxy Tab S10 Lite, which stylus events arrive reliably in WebView, and the organic unwrap implementation.
 
-**Next task:** Identify the upstream revision and web build workflow, then produce the minimal offline APK and verify the local .bbmodel round trip when implementation starts.
+**Next task:** Run the [Android tablet check](ANDROID.md). Once the offline .bbmodel round trip passes, move to the shared touch/S Pen work.
 
 **Recommended model:** Sol for APK foundation and storage. Switch to Astra if investigation uncovers an unresolved architecture decision or a persistent input conflict. Return to Sol once the approach is documented.
 

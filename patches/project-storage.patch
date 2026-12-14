@@ -1,0 +1,27 @@
+diff --git a/js/file_system.ts b/js/file_system.ts
+index bd6fb11..a23631c 100644
+--- a/js/file_system.ts
++++ b/js/file_system.ts
+@@ -352,0 +353 @@ export namespace Filesystem {
++	let tabletSavePending = false;
+@@ -376,0 +378,20 @@ export namespace Filesystem {
++			const storage = (window as typeof window & {
++				TabletProjectStorage?: { saveProject(name: string, content: string): void };
++			}).TabletProjectStorage;
++			if (storage && file_name.toLowerCase().endsWith('.bbmodel') && typeof options.content === 'string') {
++				if (tabletSavePending) return;
++				tabletSavePending = true;
++				const onSaved = (event: Event) => {
++					tabletSavePending = false;
++					if ((event as CustomEvent<boolean>).detail) callback?.(file_name);
++				};
++				window.addEventListener('tablet-project-save', onSaved, {once: true});
++				try {
++					storage.saveProject(file_name, options.content);
++				} catch (error) {
++					window.removeEventListener('tablet-project-save', onSaved);
++					tabletSavePending = false;
++					throw error;
++				}
++				return;
++			}

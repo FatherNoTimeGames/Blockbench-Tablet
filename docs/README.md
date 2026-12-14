@@ -3,6 +3,7 @@
 Adapt the Blockbench web editor into an offline Android APK for making low-poly game assets on the Galaxy Tab S10 Lite with the S Pen. Reuse the existing modeling, painting, and animation workflows and improve tablet input and UV unwrapping for organic meshes.
 
 - [Status and next task](STATUS.md)
+- [Android build and tablet check](ANDROID.md)
 - [Roadmap and model switching](ROADMAP.md)
 - [Input and painting requirements](INPUT.md)
 
