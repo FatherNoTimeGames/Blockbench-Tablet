@@ -52,6 +52,23 @@
     border-radius: 6px;
 }
 #tablet-dock .tool > i { margin: 0; }
+/* Keep the tool and its options in separate tap areas on the vertical bar. */
+#tablet-dock .tool.side_menu_tool {
+    height: 74px;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+#tablet-dock .side_menu_tool > .icon:not(.action_more_options) {
+    flex: 0 0 44px;
+    line-height: 44px;
+}
+#tablet-dock .side_menu_tool > .action_more_options {
+    flex: 0 0 30px;
+    height: 30px;
+    line-height: 29px;
+    padding: 0;
+    border-top: 1px solid var(--color-border);
+}
 #tablet-dock .toolbar_menu { height: 34px; }
 #tablet-dock [data-label] > i { display: none; }
 #tablet-dock [data-label]::before { content: attr(data-label); }

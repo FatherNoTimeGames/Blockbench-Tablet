@@ -1,6 +1,6 @@
 # Tablet layout
 
-**Confirmed.** Dock a vertical shortcut bar between the left sidebar and the viewport to keep tools close to the painting hand and preserve vertical space. It shows Save, Undo, Redo, tools for the current mode, and Shift, Ctrl, and Alt. Modifiers stay on until tapped again or the project is left. Selecting a shortcut runs the existing Blockbench action.
+**Confirmed.** Dock a vertical shortcut bar between the left sidebar and the viewport to keep tools close to the painting hand and preserve vertical space. It shows Save, Undo, Redo, tools for the current mode, and Shift, Ctrl, and Alt. Modifiers stay on until tapped again or the project is left. Selecting a shortcut runs the existing Blockbench action. Tools with a dropdown have a full-height tap target for the tool and a separate arrow below for options.
 
 Hide panels frees canvas space. On the desktop-style layout it collapses both sidebars and restores their earlier visibility. On the compact layout it closes the active panel and hides the panel picker. Restore panels brings the picker and any still-available panel back.
 
