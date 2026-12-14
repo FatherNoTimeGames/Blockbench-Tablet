@@ -11,64 +11,79 @@
         workspace.append(dock);
         workspace.classList.add('tablet-workspace');
 
-        const editTools = ['move_tool', 'rotate_tool', 'resize_tool'];
-        const paintTools = ['brush_tool', 'eraser', 'color_picker'];
-        const projectButtons = new Map();
-        const toolButtons = new Map();
-        let panelState;
         const modifiers = ['shift', 'ctrl', 'alt'];
-
-        function addGroup(label) {
-            const group = document.createElement('div');
-            group.className = 'tablet-dock-group';
-            group.setAttribute('role', 'group');
-            group.setAttribute('aria-label', label);
-            dock.append(group);
-            return group;
-        }
-
-        function makeButton(group, label, glyph, click) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.title = label;
-            button.setAttribute('aria-label', label);
-            button.append(glyph);
-            button.addEventListener('click', click);
-            group.append(button);
-            return button;
-        }
-
-        function addAction(group, id, buttons) {
-            const action = BarItems[id];
-            if (!action) return;
-            const button = makeButton(group, action.name, Blockbench.getIconNode(action.icon), event => {
-                action.trigger(event);
-                refresh();
-            });
-            buttons.set(id, button);
-            if (buttons === toolButtons) action.on('select', refresh);
-        }
-
-        const projectGroup = addGroup('Project');
-        for (const id of ['undo', 'redo', 'save_project']) addAction(projectGroup, id, projectButtons);
-
-        const toolGroup = addGroup('Tools');
-        for (const id of [...editTools, ...paintTools]) addAction(toolGroup, id, toolButtons);
-
-        const modifierGroup = addGroup('Modifier keys');
-        const modifierButtons = new Map();
+        let panelState;
         for (const key of modifiers) {
-            const label = {shift: 'Shift', ctrl: 'Ctrl', alt: 'Alt'}[key];
-            const button = makeButton(modifierGroup, label, label, () => {
-                Pressing.overrides[key] = !Pressing.overrides[key];
-                refresh();
+            const name = {shift:'Shift', ctrl:'Ctrl', alt:'Alt'}[key];
+            new Action('tablet_' + key, {
+                name, category: 'view', icon: 'keyboard',
+                click() {
+                    Pressing.overrides[key] = !Pressing.overrides[key];
+                    refresh();
+                }
             });
-            modifierButtons.set(key, button);
         }
+        new Action('tablet_panels', {
+            name: 'Hide panels', category: 'view', icon: 'fullscreen', click: togglePanels
+        });
+        const toolbar = new Toolbar('tablet_quick', {
+            name: 'Tablet shortcuts', vertical: true,
+            children: ['undo', 'redo', 'save_project', 'move_tool', 'rotate_tool', 'resize_tool',
+                'brush_tool', 'eraser', 'color_picker', 'tablet_shift', 'tablet_ctrl', 'tablet_alt', 'tablet_panels']
+        });
+        const handle = document.createElement('button');
+        handle.append(Blockbench.getIconNode('drag_indicator'));
+        handle.title = 'Drag to float • Tap to dock left';
+        handle.setAttribute('aria-label', handle.title);
+        dock.append(handle, toolbar.node);
+        toolbar.update(true);
+        // Touch users need a way to remove a tool without a secondary click.
+        document.addEventListener('click', event => {
+            const row = event.target.closest?.('#bar_items_current > li');
+            if (!row || BARS.editing_bar !== toolbar) return;
+            const index = Array.from(row.parentElement.children).indexOf(row);
+            const item = toolbar.children[index];
+            if (item) BARS.dialog.content_vue.openContextMenu(item, event);
+        });
+        const storageKey = 'tablet.quick.position';
+        let position = JSON.parse(localStorage.getItem(storageKey) || 'null');
+        let drag;
+        function place() {
+            workspace.classList.toggle('tablet-docked', !position);
+            dock.classList.toggle('floating', !!position);
+            if (!position) return;
+            const bounds = workspace.getBoundingClientRect();
+            dock.style.left = Math.clamp(position.x, bounds.left, bounds.right - dock.offsetWidth) + 'px';
+            dock.style.top = Math.clamp(position.y, bounds.top, bounds.bottom - dock.offsetHeight) + 'px';
+        }
+        handle.onpointerdown = e => {
+            const rect = dock.getBoundingClientRect();
+            drag = {id:e.pointerId, x:e.clientX, y:e.clientY, left:rect.left, top:rect.top};
+            handle.setPointerCapture(e.pointerId);
+        };
+        handle.onpointermove = e => {
+            if (drag?.id !== e.pointerId) return;
+            const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+            if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+            drag.moved = true;
+            position = {x:drag.left + dx, y:drag.top + dy};
+            place();
+        };
+        handle.onlostpointercapture = e => {
+            if (drag?.id !== e.pointerId) return;
+            if (!drag.moved) {
+                position = null;
+            }
+            drag = null;
+            localStorage.setItem(storageKey, JSON.stringify(position));
+            place();
+            resizeWindow();
+        };
+        new ResizeObserver(place).observe(dock);
+        window.addEventListener('resize', place);
+        place();
 
-        const workspaceGroup = addGroup('Workspace');
-        const focusIcon = Blockbench.getIconNode('fullscreen');
-        const focus = makeButton(workspaceGroup, 'Hide panels', focusIcon, () => {
+        function togglePanels() {
             if (panelState) {
                 restorePanels();
             } else if (Blockbench.isMobile) {
@@ -83,7 +98,7 @@
                 resizeWindow();
             }
             refresh();
-        });
+        }
 
         function restorePanels() {
             const saved = panelState;
@@ -105,26 +120,23 @@
         }
 
         function refresh() {
-            const activeTools = Modes.paint ? paintTools : editTools;
-            for (const [id, button] of toolButtons) {
-                button.hidden = !activeTools.includes(id) || !BARS.condition(BarItems[id].condition, BarItems[id]);
-                button.setAttribute('aria-pressed', String(Toolbox.selected?.id === id));
+            for (const node of dock.querySelectorAll('[toolbar_item]')) {
+                const id = node.getAttribute('toolbar_item');
+                const item = BarItems[id];
+                if (!item) continue;
+                node.setAttribute('aria-label', item.name);
+                const key = id.slice(7);
+                if (id === 'tablet_panels') {
+                    node.setAttribute('aria-label', panelState ? 'Restore panels' : 'Hide panels');
+                    node.setAttribute('aria-pressed', String(!!panelState));
+                    node.querySelector('i').textContent = panelState ? 'fullscreen_exit' : 'fullscreen';
+                } else if (id.startsWith('tablet_') && modifiers.includes(key)) {
+                    node.dataset.label = item.name;
+                    node.setAttribute('aria-pressed', String(!!Pressing.overrides[key]));
+                }
             }
-            toolGroup.hidden = [...toolButtons.values()].every(button => button.hidden);
-            for (const [id, button] of projectButtons) {
-                const history = Project?.undo;
-                button.disabled = !Project || (id === 'undo' && !history?.index)
-                    || (id === 'redo' && !(history?.index < history?.history.length));
-            }
-            for (const [key, button] of modifierButtons) {
-                button.setAttribute('aria-pressed', String(!!Pressing.overrides[key]));
-            }
-            const focusLabel = panelState ? 'Restore panels' : 'Hide panels';
-            focus.title = focusLabel;
-            focus.setAttribute('aria-label', focusLabel);
-            focus.setAttribute('aria-pressed', String(!!panelState));
-            focusIcon.textContent = panelState ? 'fullscreen_exit' : 'fullscreen';
         }
+        new MutationObserver(refresh).observe(toolbar.node.querySelector('.content'), {childList:true});
 
         for (const event of ['select_project', 'select_mode', 'finished_edit', 'undo', 'redo', 'update_selection']) {
             Blockbench.on(event, refresh);

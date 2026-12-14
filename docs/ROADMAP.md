@@ -16,7 +16,7 @@
 | 7 | Tablet UI optimization pass | On the Galaxy Tab S10 Lite in landscape, complete a model → unwrap → paint → save workflow with touch and S Pen. Check that common actions are easy to reach, panels leave enough working space, and dialogs fit on screen. | Sol |
 | 8 | Stability and performance | Verify save and reopen, recovery, and responsiveness with representative projects on the tablet | Sol. Astra for difficult performance diagnosis. |
 
-**First prototype.** Can the stock web editor complete a local project round trip from an installed APK with the tablet offline? Use Blockbench's existing UI and a tiny sample mesh. The [Phase 2 test](INPUT.md) includes the pending offline round trip. GitHub Actions builds the APK.
+**First prototype.** Can the stock web editor complete a local project round trip from an installed APK with the tablet offline? Use Blockbench's existing UI and a tiny sample mesh. Tanner reported a successful airplane-mode test. See the [input checks](INPUT.md) for pen and gesture coverage. GitHub Actions builds the APK.
 
 **Provisional 1.0 target.** On the tablet, create or open an asset, mark and unwrap seams on an organic mesh, paint with the S Pen in 2D and 3D, and save and export with existing supported Blockbench formats. Review the 1.0 target after each tablet test. New rigging systems, motion capture, and Blender feature parity are deferred.
 

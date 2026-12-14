@@ -27,3 +27,27 @@ index c608ded..1c8ccb4 100644
 +		scope.update();
 +	};
 +
+diff --git a/js/interface/toolbars.ts b/js/interface/toolbars.ts
+index b2a6cc7..b6632f1 100644
+--- a/js/interface/toolbars.ts
++++ b/js/interface/toolbars.ts
+@@ -402,2 +402,2 @@ export class Toolbar {
+-		let identical_to_default = this.default_children.length == arr.length && this.default_children.allAre((item, i) => {
+-			return arr[i] == item || (typeof item == 'string' && item.startsWith(item));
++		let identical_to_default = this.default_children.length == arr.length && this.default_children.every((item, i) => {
++			return arr[i] == item || (typeof item == 'string' && /^[_+#]/.test(item) && arr[i][0] == item[0]);
+diff --git a/js/texturing/painter.js b/js/texturing/painter.js
+index 6b57fd7..61761a1 100644
+--- a/js/texturing/painter.js
++++ b/js/texturing/painter.js
+@@ -1705,0 +1706,10 @@ export const Painter = {
++		if (Toolbox.selected.id === 'color_picker') {
++			// Use the current bitmap and match the material at tiled UVs and seams.
++			function pixel(value, size) {
++				let index = Math.floor(value * size);
++				return texture.wrap_mode == 'repeat'
++					? ((index % size) + size) % size
++					: Math.clamp(index, 0, size - 1);
++			}
++			return [pixel(uv_point.x, texture.canvas.width), pixel(1 - uv_point.y, texture.canvas.height)];
++		}

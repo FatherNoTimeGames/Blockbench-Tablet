@@ -1,73 +1,65 @@
-#work_screen.tablet-workspace {
-    --native-status-height: 26px;
-    --status-bar-height: calc(var(--native-status-height) + 59px);
-}
-
-body.is_mobile #work_screen.tablet-workspace {
-    --native-status-height: 31px;
-}
-
-.tablet-workspace #status_bar {
-    align-self: end;
-    height: var(--native-status-height);
-}
-
+#work_screen.tablet-docked #center { margin-left: 54px; }
 #tablet-dock {
-    grid-area: status_bar;
+    grid-area: center;
+    justify-self: start;
     align-self: start;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+    min-height: 0;
+    width: 52px;
+    background: var(--color-ui);
+    border-radius: 6px;
+}
+#tablet-dock.floating {
+    position: fixed;
+    grid-area: auto;
+    max-height: 72vh;
+    z-index: 18;
+    box-shadow: 0 3px 10px #0008;
+}
+#tablet-dock > button {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    flex: none;
+    touch-action: none;
+    cursor: move;
+}
+#tablet-dock .toolbar, #tablet-dock .content {
+    display: flex;
+    flex-flow: column nowrap;
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    align-items: center;
+}
+#tablet-dock .content {
+    overflow-y: auto;
+    overflow-x: hidden;
+    touch-action: pan-y;
+    scrollbar-width: thin;
+}
+#tablet-dock .tool {
     display: flex;
     align-items: center;
-    justify-content: safe center;
-    gap: 10px;
-    min-width: 0;
-    height: 59px;
-    padding: 3px 8px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    background-color: var(--color-ui);
-    border-top: 1px solid var(--color-border);
-    scrollbar-width: none;
-}
-
-.tablet-dock-group {
-    display: flex;
+    justify-content: center;
     flex: none;
-    gap: 4px;
-}
-
-#tablet-dock .tablet-dock-group[hidden] {
-    display: none;
-}
-
-#tablet-dock button {
-    display: grid;
-    place-items: center;
-    min-width: 54px;
-    height: 52px;
-    padding: 0 8px;
+    width: 46px;
+    height: 46px;
+    padding: 0;
     border-radius: 6px;
-    background-color: var(--color-button);
-    color: var(--color-text);
-    touch-action: manipulation;
 }
-
-#tablet-dock button[aria-pressed="true"] {
-    background-color: var(--color-accent);
+#tablet-dock .tool > i { margin: 0; }
+#tablet-dock .toolbar_menu { height: 34px; }
+#tablet-dock [data-label] > i { display: none; }
+#tablet-dock [data-label]::before { content: attr(data-label); }
+#tablet-dock [aria-pressed="true"] {
+    background: var(--color-accent);
     color: var(--color-accent_text);
 }
-
-#tablet-dock button[hidden] {
-    display: none;
-}
-
-#tablet-dock button:disabled {
-    opacity: .4;
-}
-
-#tablet-dock button:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: -2px;
-}
+#tablet-dock .toolbar_separator.border { width: 80%; height: 1px; flex: none; }
 
 body.is_mobile.is_landscape #panel_selector_bar {
     min-height: 0;

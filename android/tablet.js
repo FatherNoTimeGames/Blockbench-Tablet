@@ -14,6 +14,10 @@ try {
 const surfaces = '.preview > canvas, #uv_viewport';
 const fingers = new Map();
 const lastPenPoint = new WeakMap();
+let lastElement;
+let orbit;
+let picking;
+let lastSample;
 let surface;
 let pen;
 let previous;
@@ -65,18 +69,79 @@ function consume(event) {
     event.stopImmediatePropagation();
 }
 
+// Keep sampling as the pen slides onto a one-pixel detail. The initial
+// press still goes through Blockbench (including reference-image picking).
+function sampleUnderPen(event) {
+    let texture, x, y;
+    const rect = picking.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX >= rect.right ||
+        event.clientY < rect.top || event.clientY >= rect.bottom) return;
+    if (picking.id === 'uv_viewport') {
+        texture = UVEditor.getTexture();
+        if (!texture) return;
+        ({x, y} = UVEditor.getBrushCoordinates(event, texture));
+    } else {
+        const hit = previewFor(picking)?.raycast(event);
+        const uv = hit?.intersects?.[0]?.uv;
+        if (!uv || !hit.element?.faces?.[hit.face]) return;
+        texture = Painter.getTextureToEdit(hit.element.faces[hit.face].getTexture());
+        if (!texture) return;
+        lastElement = hit.element;
+        [x, y] = Painter.getCanvasToolPixelCoords(uv, texture);
+    }
+    if (x >= 0 && y >= 0 && x < texture.canvas.width && y < texture.canvas.height) {
+        if (lastSample?.texture === texture && lastSample.x === x && lastSample.y === y) return;
+        lastSample = {texture, x, y};
+        Painter.colorPicker(texture, x, y, event);
+    }
+}
+
 function handlePointer(event) {
     const target = event.target.closest?.(surfaces);
     const down = event.type === 'pointerdown';
     const move = event.type === 'pointermove';
     const id = event.pointerId;
+    if (down && target && event.pointerType !== 'touch' && event.button === 0) {
+        const preview = previewFor(target);
+        if (preview) {
+            const hit = preview.raycast(event);
+            if (hit?.element) lastElement = hit.element;
+            if (!hit && event.pointerType === 'pen' && (Modes.edit || Modes.paint)
+                && preview.controls.enableRotate && !event.shiftKey && !Pressing.overrides.shift) {
+                // Probe the transform handles without cancelling the real mouse events.
+                Transformer.dispatchPointerHover(new MouseEvent('mousemove', event));
+                if (!Transformer.visible || !Transformer.hoverAxis) {
+                    Preview.selected = preview;
+                    orbit = {preview, x:event.clientX, y:event.clientY};
+                    target.setPointerCapture(id);
+                }
+            }
+        }
+    }
     if (event.pointerType === 'pen') {
         if (down && target) {
             pen = event;
+            picking = !orbit && Modes.paint && Toolbox.selected.id === 'color_picker' ? target : null;
             lastPenPoint.set(target, {x: event.clientX, y: event.clientY});
             fingers.clear();
         }
+        if (pen?.pointerId === id && orbit) {
+            consume(event);
+            if (move) {
+                const dx = event.clientX - orbit.x, dy = event.clientY - orbit.y;
+                orbit.preview.controls.tabletNavigate(dx, dy, 1, 1);
+                orbit.x = event.clientX;
+                orbit.y = event.clientY;
+            } else if (!down) {
+                orbit = pen = null;
+            }
+            return;
+        }
+        if (pen?.pointerId === id && picking && move && Toolbox.selected.id === 'color_picker') {
+            sampleUnderPen(event);
+        }
         if (pen?.pointerId === id && !down && !move) {
+            picking = lastSample = null;
             const start = pen;
             pen = null;
             if (event.type === 'pointercancel') {
@@ -154,9 +219,15 @@ function addMenuButton(canvas) {
         } else {
             const preview = previewFor(canvas);
             if (!preview) return;
-            preview.static_rclick = true;
-            preview.showContextMenu(event);
-            preview.static_rclick = false;
+            // A second raycast here can hit a different object after navigation.
+            // The tool's right-click handler can also paint a secondary-color dab.
+            Preview.selected = preview;
+            Prop.active_panel = 'preview';
+            if (lastElement && Outliner.elements.includes(lastElement) && !lastElement.locked) {
+                lastElement.showContextMenu(event);
+            } else {
+                preview.menu.open(event, preview);
+            }
         }
     });
     canvas.parentElement.append(button);
@@ -164,9 +235,18 @@ function addMenuButton(canvas) {
 }
 
 window.addEventListener('load', () => {
+    if (!localStorage.getItem('tablet.combinedPickerInitialized')) {
+        settings.pick_combined_color.set(true);
+        localStorage.setItem('tablet.combinedPickerInitialized', '1');
+    }
+    Blockbench.on('added_to_selection', ({added}) => {
+        if (added.length) lastElement = added[added.length - 1];
+    });
+    Blockbench.on('unselect_project', () => { lastElement = null; });
     const style = document.createElement('style');
     style.textContent = `
         ${surfaces} { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+        .preview > .tablet-options { left:12px; right:auto; }
         .tablet-options { position:absolute; bottom:10px; right:12px; z-index:5;
             min-width:44px; width:44px; height:38px; padding:0; border-radius:8px;
             background:var(--color-button); color:var(--color-text); }

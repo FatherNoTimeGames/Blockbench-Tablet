@@ -1,14 +1,14 @@
 # Status
 
-**Milestone** — Phase 3 tablet layout prototype, version 0.3.0. Tablet testing is pending.
+**Milestone** — Phase 3 tablet layout revision, version 0.3.1.
 
-**Recent decisions** — [Input and painting](INPUT.md) covers the default scale, navigation, and limited palette. [Plugin review](PLUGINS.md) is closed. The [tablet layout](TABLET-LAYOUT.md) adds the shortcut bar and panel visibility controls. The [roadmap](ROADMAP.md) tracks subsequent phases.
+**Recent decisions** — [Tablet layout](TABLET-LAYOUT.md) covers the movable, customizable vertical bar. [Input and painting](INPUT.md) covers empty-space orbit, the element menu, highlight sampling and the limited palette. [Plugin review](PLUGINS.md) is closed. See the [roadmap](ROADMAP.md) for later phases.
 
-**Verification** — The original tablet build opened and saved a project. Tanner elected to combine airplane-mode verification with Phase 2. Chromium tests used the bundled editor with synthetic touch and pen input. Both canvases accepted sustained pen strokes, finger gestures navigated without starting brush strokes, and both context buttons opened menus. Phase 3 shortcuts, modifier toggles, save through a simulated document picker, undo and redo, and panel restoration passed in both landscape layouts at 80%.
+**Verification** — Tanner confirmed airplane mode on the tablet. Chromium tests of the packaged editor at 80% passed a layered one-pixel highlight in both views, synthetic pen orbit in Edit and Paint, element menus after navigation, five-second strokes, and finger navigation. Both landscape layouts passed toolbar customization, restart, floating and docking, panel controls, undo, redo and save. [Recent projects](ANDROID.md#recent-projects) reopened with simulated storage. The offline harness blocks upstream network requests and logs a startup request failure.
 
-**Known issues and open questions** — The tablet was unavailable for this pass. Confirm landscape reachability, Android WebView pressure, palm handling, and long-press behavior on real hardware. The [offline and recent-project checks](ANDROID.md#recent-projects) remain pending. The organic UV algorithm is open.
+**Known issues and open questions** — Confirm the original highlight on the actual mesh, pen pressure, palm handling, long holds and toolbar reach on hardware. Organic UV algorithm selection is open.
 
-**Next task** — Collect [layout, S Pen, and offline test results](TABLET-LAYOUT.md#tablet-acceptance-check) when the tablet is available. Address regressions before the Phase 4 painting workflow pass.
+**Next task** — Run the [layout check](TABLET-LAYOUT.md#tablet-acceptance-check) with the original texture. Address regressions before Phase 4.
 
 **Recommended model** — Sol for routine adjustments. Use Astra for persistent Android input conflicts and return to Sol once the event handling is settled.
 
