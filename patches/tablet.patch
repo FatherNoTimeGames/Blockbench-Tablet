@@ -1,0 +1,29 @@
+diff --git a/js/interface/setup_settings.js b/js/interface/setup_settings.js
+index 9db3eec..8f198ce 100644
+--- a/js/interface/setup_settings.js
++++ b/js/interface/setup_settings.js
+@@ -33,4 +33,3 @@ function setupSettings() {
+-	new Setting('interface_scale', 		{category: 'interface', value: 100, min: 40, max: 200, type: 'number', condition: isApp, onChange() {
+-		var factor = Math.clamp(settings.interface_scale.value, 40, 200) / 100;
+-		currentwindow.webContents.setZoomFactor(factor)
+-		resizeWindow()
++	new Setting('interface_scale', {category: 'interface', value: 80, min: 60, max: 150, type: 'number', onChange() {
++		window.setTabletScale(settings.interface_scale.value);
++		requestAnimationFrame(() => resizeWindow());
+diff --git a/js/preview/OrbitControls.js b/js/preview/OrbitControls.js
+index c608ded..1c8ccb4 100644
+--- a/js/preview/OrbitControls.js
++++ b/js/preview/OrbitControls.js
+@@ -299,0 +300,12 @@ constructor ( object, preview ) {
++	this.tabletNavigate = function(dx, dy, ratio, count) {
++		if (!scope.isEnabled()) return;
++		if (count === 1 && scope.enableRotate) {
++			scope.rotateLeft(2 * Math.PI * dx / scope.domElement.clientWidth * scope.rotateSpeed);
++			scope.rotateUp(2 * Math.PI * dy / scope.domElement.clientHeight * scope.rotateSpeed);
++		} else {
++			if (scope.enableZoom && ratio !== 1) dollyIn(Math.pow(ratio, scope.zoomSpeed));
++			if (scope.enablePan) pan(dx, dy);
++		}
++		scope.update();
++	};
++

@@ -1,6 +1,6 @@
 # Plugin evaluation
 
-**Provisional.** Evaluate optional plugins alongside the relevant milestones. Prefer a pinned local-file trial before adding a plugin to the APK. The Android prototype blocks external requests, so an offline installation must load a local script or a packaged copy.
+**Confirmed.** Tanner declined the reviewed plugins. Keep the APK plugin-free. The earlier evaluation below is archived for reference.
 
 | Candidate | Fit | Recommendation |
 |---|---|---|

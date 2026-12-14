@@ -1,17 +1,15 @@
 # Status
 
-**Milestone:** Phase 1 offline APK. **Phase:** Prototype and tablet verification.
-**Verified locally:** APK build and signature verification passed. The Blockbench editor opened with external requests blocked and saved and reopened a cube in headless Chromium with a simulated Android save bridge.
-**Tablet feedback:** Opening and saving worked on the first APK in normal use. Airplane mode has yet to be tested. Tanner requested recent projects on the start page for easier reopening.
+**Milestone** — Phase 2 touch and S Pen prototype, version 0.2.0. Tablet testing is pending.
 
-**Recent decisions:** Build on Blockbench, share pen and touch behavior across painting views, and use Sol by default with targeted Astra escalation. Details live in the [roadmap](ROADMAP.md) and [input requirements](INPUT.md).
+**Recent decisions** — [Input and painting](INPUT.md) covers the default scale, navigation, and limited palette. [Plugin review](PLUGINS.md) is closed. The [roadmap](ROADMAP.md) tracks subsequent phases.
 
-**Known issue:** Pen hold in the Texture panel can trigger a context menu. Device behavior still needs verification in the APK.
+**Verification** — The original tablet build opened and saved a project. Tanner elected to combine airplane-mode verification with Phase 2. Chromium tests used the bundled editor with synthetic touch and pen input. Both canvases accepted sustained pen strokes, finger gestures navigated without starting brush strokes, and both context buttons opened menus.
 
-**Open questions:** Offline round trip on the Galaxy Tab S10 Lite, which stylus events arrive reliably in WebView, and the organic unwrap implementation.
+**Known issues and open questions** — Confirm Android WebView pressure, palm handling, and long-press behavior on real hardware. The [offline and recent-project checks](ANDROID.md#recent-projects) remain pending. The organic UV algorithm is open.
 
-**Next task:** Run the [airplane-mode and recent-project checks](ANDROID.md#recent-projects) on the updated APK. Once the offline .bbmodel round trip passes, move to the shared touch/S Pen work.
+**Next task** — Collect the [tablet test results](INPUT.md#tablet-acceptance-check), address input regressions, then review the Phase 3 layout.
 
-**Recommended model:** Sol for APK foundation and storage. Switch to Astra if investigation uncovers an unresolved architecture decision or a persistent input conflict. Return to Sol once the approach is documented.
+**Recommended model** — Sol for routine adjustments. Use Astra for persistent Android input conflicts and return to Sol once the event handling is settled.
 
-**Last consistency audit:** Commit titled "Document roadmap, status, and tablet input". Count subsequent commits with `git rev-list --count <audited-sha>..HEAD`. Record the audited SHA here when the baseline advances.
+**Audit** — Last audited commit 37697064ccecf1fb9ecac88c3eeef903d4da77df. Count with `git rev-list --count 37697064ccecf1fb9ecac88c3eeef903d4da77df..HEAD`. Audit again at the milestone or 20 commits, whichever comes first.

@@ -52,6 +52,7 @@ public final class EditorActivity extends Activity {
         editor = new WebView(this);
         editor.getSettings().setJavaScriptEnabled(true);
         editor.getSettings().setDomStorageEnabled(true);
+        editor.getSettings().setUseWideViewPort(true);
         editor.getSettings().setAllowFileAccess(false);
         editor.addJavascriptInterface(new ProjectStorage(), "TabletProjectStorage");
         editor.setWebViewClient(new LocalEditorClient());

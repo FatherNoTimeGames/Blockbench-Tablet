@@ -20,9 +20,10 @@ fi
 (
     cd "$source_dir"
     test "$(git rev-parse HEAD)" = "$upstream_sha"
-    git restore js/file_system.ts js/interface/start_screen.ts
+    git restore js/file_system.ts js/interface/start_screen.ts js/preview/OrbitControls.js js/interface/setup_settings.js
     git apply --unidiff-zero "$root/patches/project-storage.patch"
     git apply --unidiff-zero "$root/patches/recent-projects.patch"
+    git apply --unidiff-zero "$root/patches/tablet.patch"
     npm ci --ignore-scripts
     npm run build-web
 )
@@ -35,6 +36,8 @@ for path in assets content css font keymaps lang lib themes index.html favicon.p
     cp -r "$source_dir/$path" "$editor/"
 done
 cp "$source_dir/dist/bundle.js" "$editor/dist/"
+cp "$root/android/tablet.js" "$editor/"
+sed -i '/meta name="viewport"/a\    <script src="tablet.js"></script>' "$editor/index.html"
 mapfile -t java_sources < <(find "$root/android/src" -type f -name '*.java' | sort)
 javac -source 17 -target 17 -classpath "$platform" -d "$stage/classes" "${java_sources[@]}"
 jar --create --file "$stage/classes.jar" -C "$stage/classes" .
