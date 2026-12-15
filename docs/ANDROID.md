@@ -1,6 +1,16 @@
 # Android prototype
 
-The APK wraps Blockbench v5.2.4 at [the pinned upstream revision](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e). The wrapper serves bundled editor assets from a local WebView origin. Blockbench's normal Open Model action uses Android's document picker. The [project storage patch](../patches/project-storage.patch) sends text .bbmodel saves through Android's Create Document picker. It signals success to Blockbench after the document provider closes the stream.
+The APK wraps Blockbench v5.2.4 at [the pinned upstream revision](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e). The wrapper serves bundled editor assets from a local WebView origin. Blockbench's normal Open Model action uses Android's document picker. The [tablet file integration](../patches/tablet-files.patch) routes project saves through the [editor bridge](../android/tablet-files.js) and [Android document provider](../android/src/net/fathernotimegames/blockbenchtablet/EditorActivity.java). The [original storage patch](../patches/project-storage.patch) still handles other text .bbmodel exports.
+
+## Project saves
+
+**Confirmed** — Save Project and the quick bar Save button use the document opened or saved in that tab. The first save of a new project suggests its name and asks for a writable Android folder, then remembers that folder for new projects. Save Project As lets you change the name or folder. Choose a subfolder such as Documents/Blockbench if Android disables selection of the current directory. The app requests access through the system picker. Existing files require explicit confirmation. Cancel leaves edits unsaved. The editor embeds texture data in the .bbmodel. Export standalone textures separately.
+
+The writer checks for name collisions, copies the old bytes to temporary storage before replacing a file and attempts to restore them if writing fails. Document providers cannot guarantee atomic replacement. Keep a separate backup of important projects. If access expires or a file from an earlier version has only read permission, choose its folder again.
+
+**Confirmed** — Check for unsaved work every five minutes while the editor is running. Keep Blockbench crash recovery independent.
+
+**Provisional** — Store one autosave per edited tab in a separate IndexedDB database, up to ten recent snapshots across tabs and sessions. This protects manual saves from unconfirmed overwrites. Switching away from a changed tab also takes a snapshot. A pending edit delays the timer until the edit ends. Android can pause timers in the background. Open a copy from Autosaves on the start page and use Save Project to keep it. Clearing app storage or uninstalling removes these copies.
 
 ## Build
 
@@ -11,9 +21,10 @@ The pinned upstream source, the patch, the Android wrapper, and the build script
 ## Tablet check
 
 1. Download and install the APK, then turn on airplane mode before the first launch.
-2. In Blockbench, start a Generic Model and add a cube. Use File → Save Project to save the .bbmodel to Downloads through Android's picker.
+2. In Blockbench, start a Generic Model and add a cube. Use File → Save Project to save the .bbmodel to a local project subfolder.
 3. Close the app, reopen it in airplane mode, and use File → Open Model to open that .bbmodel. Verify the cube is intact.
-4. Try canceling a save and verify that the editor still allows you to retry the save.
+4. Edit the cube and cancel Overwrite. Verify that the document is unchanged. Retry, confirm, and check that there is only one file. Save As to another folder under the same name. Confirm that further saves target the new file.
+5. Make another edit, leave the editor active for five minutes, and open the start page. Check that the autosave includes the edit, the manual file does not, and recovery still works after an interrupted session.
 
 The prototype focuses on .bbmodel projects. Other exports still use Blockbench's web download path. Input and layout work are tracked in the [roadmap](ROADMAP.md).
 

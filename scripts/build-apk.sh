@@ -20,11 +20,12 @@ fi
 (
     cd "$source_dir"
     test "$(git rev-parse HEAD)" = "$upstream_sha"
-    git restore js/file_system.ts js/interface/start_screen.ts js/preview/OrbitControls.js js/interface/setup_settings.js js/interface/toolbars.ts js/texturing/painter.js js/uv/uv.js js/texturing/textures.js
+    git restore js/file_system.ts js/interface/start_screen.ts js/preview/OrbitControls.js js/interface/setup_settings.js js/interface/toolbars.ts js/texturing/painter.js js/uv/uv.js js/texturing/textures.js js/formats/bbmodel.js js/io/project.ts
     git apply --unidiff-zero "$root/patches/project-storage.patch"
     git apply --unidiff-zero "$root/patches/recent-projects.patch"
     git apply --unidiff-zero "$root/patches/tablet.patch"
     git apply --unidiff-zero "$root/patches/face-mirror.patch"
+    git apply --unidiff-zero "$root/patches/tablet-files.patch"
     cp "$root/android/face-mirror.js" js/texturing/tablet_face_mirror.js
     npm ci --ignore-scripts
     npm run build-web
@@ -38,9 +39,9 @@ for path in assets content css font keymaps lang lib themes index.html favicon.p
     cp -r "$source_dir/$path" "$editor/"
 done
 cp "$source_dir/dist/bundle.js" "$editor/dist/"
-cp "$root/android/tablet.js" "$editor/"
+cp "$root/android/tablet-files.js" "$root/android/tablet.js" "$editor/"
 cp "$root/android/tablet-layout.js" "$root/android/tablet-layout.css" "$editor/"
-sed -i '/meta name="viewport"/a\    <script src="tablet.js"></script>' "$editor/index.html"
+sed -i '/meta name="viewport"/a\    <script src="tablet.js"></script><script src="tablet-files.js"></script>' "$editor/index.html"
 sed -i '/<script src="tablet.js"/a\    <link rel="stylesheet" href="tablet-layout.css">\n    <script src="tablet-layout.js" defer></script>' "$editor/index.html"
 mapfile -t java_sources < <(find "$root/android/src" -type f -name '*.java' | sort)
 javac -source 17 -target 17 -classpath "$platform" -d "$stage/classes" "${java_sources[@]}"

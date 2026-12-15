@@ -1,6 +1,12 @@
 package net.fathernotimegames.blockbenchtablet;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.provider.DocumentsContract;
+import android.widget.EditText;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -43,6 +49,9 @@ public final class EditorActivity extends Activity {
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor();
     private WebView editor;
     private ValueCallback<Uri[]> openCallback;
+    private static final int FOLDER = 3;
+    private static final int ACCESS = READ_GRANT | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+    private volatile String picked = "[]";
     private String pendingProject;
     private String pendingProjectName;
 
@@ -162,6 +171,32 @@ public final class EditorActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String pickedModels() {
+            return picked;
+        }
+
+        @JavascriptInterface
+        public void saveModel(String name, String content, String target) {
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                if (pendingProject != null || openCallback != null) {
+                    editor.evaluateJavascript("window.dispatchEvent(new CustomEvent('tablet-model-saved'))", null);
+                    return;
+                }
+                pendingProject = content;
+                pendingProjectName = name;
+                JSONArray recent = recentDocuments();
+                for (int i = 0; i < recent.length(); i++) {
+                    if (target.equals(recent.optJSONObject(i).optString("id"))) {
+                        fileWriter.execute(() -> confirmModel(Uri.parse(target)));
+                        return;
+                    }
+                }
+                nameModel(lastFolder());
+            });
+        }
+
+        @JavascriptInterface
         public void saveProject(String name, String content) {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) {
@@ -192,12 +227,33 @@ public final class EditorActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == OPEN_MODEL) {
             Uri[] opened = result == RESULT_OK ? selectedDocuments(data) : null;
+            JSONArray selection = new JSONArray();
             if (opened != null) {
                 for (Uri uri : opened) {
-                    rememberDocument(uri, null, data.getFlags());
+                    String name = documentName(uri, null);
+                    rememberDocument(uri, name, data.getFlags());
+                    try {
+                        selection.put(new JSONObject().put("name", name).put("id", uri.toString()));
+                    } catch (JSONException error) {
+                        selection.put(JSONObject.NULL);
+                    }
                 }
             }
+            picked = selection.toString();
             finishOpen(opened);
+        } else if (request == FOLDER && pendingProject != null) {
+            Uri folder = result == RESULT_OK && data != null ? data.getData() : null;
+            if (folder == null) {
+                endModel(null, null);
+                return;
+            }
+            try {
+                getContentResolver().takePersistableUriPermission(folder, ACCESS);
+                projectPreferences().edit().putString("folder", folder.toString()).apply();
+                nameModel(folder);
+            } catch (SecurityException error) {
+                endModel(null, "Select a writable project folder.");
+            }
         } else if (request == SAVE_MODEL && pendingProject != null) {
             Uri destination = result == RESULT_OK && data != null ? data.getData() : null;
             if (destination == null) {
@@ -210,6 +266,183 @@ public final class EditorActivity extends Activity {
             int flags = data.getFlags();
             fileWriter.execute(() -> writeProject(destination, content, name, flags));
         }
+    }
+
+    private void chooseFolder() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(ACCESS | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        String last = projectPreferences().getString("folder", null);
+        if (last != null) picker.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(last));
+        try {
+            startActivityForResult(picker, FOLDER);
+        } catch (ActivityNotFoundException error) {
+            endModel(null, "Android's folder picker is unavailable.");
+        }
+    }
+
+    private void nameModel(Uri folder) {
+        if (isDestroyed()) return;
+        if (folder == null) {
+            chooseFolder();
+            return;
+        }
+        EditText input = new EditText(this);
+        input.setSingleLine();
+        input.setText(pendingProjectName.replaceFirst("(?i)\\.bbmodel$", ""));
+        input.selectAll();
+        new AlertDialog.Builder(this)
+                .setTitle("Save project as")
+                .setMessage("Folder: " + DocumentsContract.getTreeDocumentId(folder)
+                        + "\nFile name (.bbmodel)")
+                .setView(input)
+                .setNeutralButton("Change folder", (d, which) -> {
+                    String name = input.getText().toString().trim();
+                    if (!name.isEmpty()) pendingProjectName = name;
+                    chooseFolder();
+                })
+                .setNegativeButton("Cancel", (d, which) -> endModel(null, null))
+                .setOnCancelListener(d -> endModel(null, null))
+                .setPositiveButton("Save", (d, which) -> {
+                    String name = input.getText().toString().trim().replaceFirst("(?i)\\.bbmodel$", "");
+                    if (name.isEmpty() || name.contains("/") || name.contains("\\")) {
+                        notifyUser("Enter a file name without slashes.");
+                        nameModel(folder);
+                        return;
+                    }
+                    pendingProjectName = name + ".bbmodel";
+                    fileWriter.execute(() -> findOrCreate(folder, pendingProjectName));
+                }).show();
+    }
+
+    private void findOrCreate(Uri folder, String name) {
+        try {
+            String root = DocumentsContract.getTreeDocumentId(folder);
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, root);
+            String[] fields = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, OpenableColumns.DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE};
+            Uri found = null;
+            try (Cursor rows = getContentResolver().query(children, fields, null, null, null)) {
+                if (rows == null || rows.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING)
+                        || rows.getExtras().containsKey(DocumentsContract.EXTRA_ERROR)) {
+                    throw new IOException("Folder unavailable");
+                }
+                while (rows.moveToNext()) {
+                    if (!name.equalsIgnoreCase(rows.getString(1))) continue;
+                    if (found != null || DocumentsContract.Document.MIME_TYPE_DIR.equals(rows.getString(2))) {
+                        throw new IOException("Ambiguous destination");
+                    }
+                    found = DocumentsContract.buildDocumentUriUsingTree(folder, rows.getString(0));
+                }
+            }
+            if (found != null) {
+                confirmModel(found);
+                return;
+            }
+            Uri parent = DocumentsContract.buildDocumentUriUsingTree(folder, root);
+            Uri created = DocumentsContract.createDocument(getContentResolver(), parent,
+                    "application/octet-stream", name);
+            if (created == null) throw new IOException("Cannot create document");
+            writeModel(created, false);
+        } catch (IOException | RuntimeException error) {
+            Log.w("BlockbenchTablet", "Cannot save in folder", error);
+            runOnUiThread(() -> endModel(null, "Could not create file. Try another name or folder."));
+        }
+    }
+
+    private void confirmModel(Uri uri) {
+        String name = documentName(uri, null);
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            if (name == null || !name.equalsIgnoreCase(pendingProjectName)
+                    || checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                notifyUser("Original file unavailable or read-only. Choose a destination.");
+                chooseFolder();
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Overwrite " + name + "?")
+                    .setMessage("Replace the existing project?\n" + DocumentsContract.getDocumentId(uri))
+                    .setNegativeButton("Cancel", (d, which) -> endModel(null, null))
+                    .setOnCancelListener(d -> endModel(null, null))
+                    .setNeutralButton("Save as…", (d, which) -> nameModel(lastFolder()))
+                    .setPositiveButton("Overwrite", (d, which) ->
+                            fileWriter.execute(() -> writeModel(uri, true))).show();
+        });
+    }
+
+    private void writeModel(Uri uri, boolean replacing) {
+        File copy = null;
+        boolean writing = false;
+        try {
+            byte[] bytes = pendingProject.getBytes(StandardCharsets.UTF_8);
+            if (replacing) {
+                // Some providers truncate on open. Preserve a rollback copy first.
+                copy = File.createTempFile("previous-", ".bbmodel", getCacheDir());
+                try (InputStream original = getContentResolver().openInputStream(uri);
+                        OutputStream backup = new FileOutputStream(copy)) {
+                    transfer(original, backup);
+                }
+            }
+            try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+                if (stream == null) throw new IOException("Cannot open file");
+                writing = true;
+                stream.write(bytes);
+                stream.flush();
+            }
+            String name = documentName(uri, pendingProjectName);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                updateRecent(uri, name);
+                endModel(uri, null);
+            });
+        } catch (IOException | RuntimeException error) {
+            Log.e("BlockbenchTablet", "Project write failed", error);
+            String failure = "Could not save. Try Save Project As.";
+            try {
+                if (!replacing) {
+                    DocumentsContract.deleteDocument(getContentResolver(), uri);
+                } else if (writing) {
+                    try (InputStream backup = new FileInputStream(copy);
+                            OutputStream original = getContentResolver().openOutputStream(uri, "wt")) {
+                        transfer(backup, original);
+                    }
+                }
+            } catch (IOException | RuntimeException rollback) {
+                Log.e("BlockbenchTablet", "Rollback failed", rollback);
+                if (replacing) {
+                    copy = null;
+                    failure = "Restore failed. Save to a different file before closing.";
+                }
+            }
+            String message = failure;
+            runOnUiThread(() -> endModel(null, message));
+        } finally {
+            if (copy != null) copy.delete();
+        }
+    }
+
+    private static void transfer(InputStream in, OutputStream out) throws IOException {
+        if (in == null || out == null) throw new IOException("Stream unavailable");
+        byte[] buffer = new byte[32768];
+        int count;
+        while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+    }
+
+    private Uri lastFolder() {
+        String folder = projectPreferences().getString("folder", null);
+        return folder == null ? null : Uri.parse(folder);
+    }
+
+    private void endModel(Uri uri, String error) {
+        pendingProject = null;
+        if (isDestroyed()) return;
+        String detail = uri == null ? "null" : "{id:" + JSONObject.quote(uri.toString())
+                + ",name:" + JSONObject.quote(documentName(uri, pendingProjectName)) + "}";
+        editor.evaluateJavascript("window.dispatchEvent(new CustomEvent('tablet-model-saved',"
+                + "{detail:" + detail + "}))", null);
+        if (error != null) notifyUser(error);
     }
 
     private Uri[] selectedDocuments(Intent data) {
@@ -233,7 +466,7 @@ public final class EditorActivity extends Activity {
             }
             stream.write(content.getBytes(StandardCharsets.UTF_8));
             stream.flush();
-        } catch (IOException | SecurityException error) {
+        } catch (IOException | RuntimeException error) {
             Log.e("BlockbenchTablet", "Could not save project", error);
             runOnUiThread(() -> completeWrite(false));
             return;
@@ -278,7 +511,7 @@ public final class EditorActivity extends Activity {
             return;
         }
         try {
-            getContentResolver().takePersistableUriPermission(uri, READ_GRANT);
+            getContentResolver().takePersistableUriPermission(uri, flags & ACCESS);
             updateRecent(uri, name);
         } catch (SecurityException error) {
             Log.w("BlockbenchTablet", "Provider does not allow reopening this document", error);
@@ -301,7 +534,7 @@ public final class EditorActivity extends Activity {
                 } else {
                     try {
                         getContentResolver().releasePersistableUriPermission(
-                                Uri.parse(entry.getString("id")), READ_GRANT);
+                                Uri.parse(entry.getString("id")), ACCESS);
                     } catch (SecurityException error) {
                         Log.d("BlockbenchTablet", "Document permission already expired", error);
                     }
@@ -334,11 +567,12 @@ public final class EditorActivity extends Activity {
                 if (!isDestroyed()) {
                     updateRecent(uri, displayName);
                     editor.evaluateJavascript("window.dispatchEvent(new CustomEvent('tablet-open-project',"
-                            + "{detail:{name:" + JSONObject.quote(displayName)
+                            + "{detail:{id:" + JSONObject.quote(uri.toString())
+                            + ",name:" + JSONObject.quote(displayName)
                             + ",content:" + JSONObject.quote(content.toString()) + "}}))", null);
                 }
             });
-        } catch (IOException | SecurityException error) {
+        } catch (IOException | RuntimeException error) {
             Log.w("BlockbenchTablet", "Could not reopen recent project", error);
             runOnUiThread(() -> {
                 if (!isDestroyed()) {

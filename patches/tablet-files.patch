@@ -1,0 +1,56 @@
+--- a/js/formats/bbmodel.js
++++ b/js/formats/bbmodel.js
+@@ -129,0 +130 @@
++		window.TabletFiles?.opened(file);
+@@ -135 +136,2 @@
+-	export() {
++	export(saveAs = false) {
++		if (window.TabletFiles) return window.TabletFiles.save(this, saveAs === true);
+@@ -879 +881 @@
+-			saveTextures(true)
++			if (!window.TabletFiles) saveTextures(true)
+@@ -922,2 +924,2 @@
+-			saveTextures(true)
+-			codec.export()
++			if (!window.TabletFiles) saveTextures(true)
++			codec.export(true)
+--- a/js/file_system.ts
++++ b/js/file_system.ts
+@@ -119,0 +120 @@
++					(window as any).TabletFiles?.picked(this.files);
+--- a/js/interface/start_screen.ts
++++ b/js/interface/start_screen.ts
+@@ -233,2 +233,2 @@
+-			const { name, content } = event.detail;
+-			loadModelFile({ name, path: name, content: content.replace(/^\uFEFF/, '') });
++			const { name, content, id } = event.detail;
++			loadModelFile({ name, path: name, tabletId: id, content: content.replace(/^\uFEFF/, '') });
+@@ -247,0 +248 @@
++			tabletAutosaves: [],
+@@ -302,0 +304,3 @@
++			openAutosave(id: string) {
++				(window as any).TabletFiles.restore(id);
++			},
+@@ -440 +444,4 @@
+-				window.addEventListener('tablet-recent-changed', () => {
++				window.addEventListener('tablet-autosaves', (event: CustomEvent) => {
++					this.tabletAutosaves = event.detail;
++				});
++				window.addEventListener('tablet-recent-changed', () => {
+@@ -580,0 +588,7 @@
++							<div v-if="tabletAutosaves.length && !redact_names">
++								<h2>Autosaves</h2>
++								<button v-for="copy in tabletAutosaves" :key="copy.id" @click="openAutosave(copy.id)"
++									style="display:block; width:100%; min-height:40px; text-align:left; overflow-wrap:anywhere;">
++									{{ copy.name }} · {{ copy.time }}
++								</button>
++							</div>
+--- a/js/io/project.ts
++++ b/js/io/project.ts
+@@ -435,0 +436 @@
++		if (!closing && this === Project) (window as any).TabletFiles?.snapshot();
+@@ -511,0 +513,4 @@
++						if ((window as any).TabletFiles) {
++							resolve(await (window as any).TabletFiles.save(Codecs.project));
++							return;
++						}
