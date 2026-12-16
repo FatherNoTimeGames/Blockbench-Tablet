@@ -1,42 +1,19 @@
-diff --git a/js/file_system.ts b/js/file_system.ts
-index bd6fb11..a23631c 100644
 --- a/js/file_system.ts
 +++ b/js/file_system.ts
-@@ -352,0 +353 @@ export namespace Filesystem {
-+	let tabletSavePending = false;
-@@ -376,0 +378,35 @@ export namespace Filesystem {
-+			const storage = (window as typeof window & {
-+				TabletProjectStorage?: { saveProject(name: string, content: string): void };
-+			}).TabletProjectStorage;
-+			const binaryModel = /\.glb$/i.test(file_name);
-+			if (storage && (binaryModel || /\.(gltf|bbmodel)$/i.test(file_name) && typeof options.content === 'string')) {
-+				if (tabletSavePending) return;
-+				tabletSavePending = true;
-+				const onSaved = (event: Event) => {
-+					tabletSavePending = false;
-+					if ((event as CustomEvent<boolean>).detail) callback?.(file_name);
-+				};
-+				window.addEventListener('tablet-project-save', onSaved, {once: true});
-+				const send = async () => {
-+					if (!binaryModel) {
-+						storage.saveProject(file_name, options.content as string);
-+						return;
-+					}
-+					// WebView's string bridge must never interpret GLB bytes as UTF-8.
-+					const blob = new Blob([options.content as BlobPart]);
-+					const encoded = await new Promise<string>((resolve, reject) => {
-+						const reader = new FileReader();
-+						reader.onerror = reader.onabort = () => reject(reader.error);
-+						reader.onload = () => resolve((reader.result as string).split(',')[1]);
-+						reader.readAsDataURL(blob);
-+					});
-+					storage.saveProject(file_name, encoded);
-+				};
-+				send().catch(error => {
-+					window.removeEventListener('tablet-project-save', onSaved);
-+					tabletSavePending = false;
-+					console.error(error);
-+					Blockbench.showQuickMessage('Could not prepare the export.');
-+				});
+@@ -376,0 +377,5 @@
++			const tablet = (window as any).TabletFiles;
++			if (tablet && !options.custom_writer) {
++				tablet.exportFile(file_name, options, callback);
 +				return;
 +			}
+--- a/js/texturing/textures.js
++++ b/js/texturing/textures.js
+@@ -1707,0 +1708 @@
++			const owner = Project;
+@@ -1715 +1716,5 @@
+-				this.saved = true;
++				if (window.TabletFiles && typeof export_data === 'string' && this.canvas.toDataURL('image/'+(this.file_format??'png')) !== export_data) return;
++				this.saved = true;
++				if (window.TabletFiles && owner === Project && Format.image_editor && Texture.all.includes(this) && !Texture.all.some(t => !t.saved)) {
++					owner.saved = true;
++				}

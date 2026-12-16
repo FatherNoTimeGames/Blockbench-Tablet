@@ -58,6 +58,54 @@
         }
     }
 
+    // Android can show one destination picker at a time. Multi-texture
+    // exports must wait for each write or cancellation before opening the next.
+    const exports = [];
+    function exportFile(name, options, callback) {
+        exports.push({name, options, callback});
+        if (exports.length === 1) sendNext();
+    }
+
+    async function sendNext() {
+        const {name, options, callback} = exports[0];
+        function done(event) {
+            try {
+                if (event?.detail) callback?.(name);
+            } finally {
+                exports.shift();
+                if (exports.length) sendNext();
+            }
+        }
+        try {
+            const {content, savetype} = options;
+            const type = typeof savetype === 'function' ? savetype(name) : savetype;
+            let binary = typeof content !== 'string';
+            let data = content;
+            if (binary) {
+                if (!(content instanceof Blob || content instanceof ArrayBuffer || ArrayBuffer.isView(content))) {
+                    throw Error('Unsupported export data');
+                }
+                data = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onerror = reader.onabort = () => reject(reader.error);
+                    reader.onload = () => resolve(reader.result.split(',')[1]);
+                    reader.readAsDataURL(content instanceof Blob ? content : new Blob([content]));
+                });
+            } else if (type === 'image') {
+                if (!/^data:image\/[^,]+;base64,/i.test(content)) throw Error('Expected embedded image');
+                data = content.slice(content.indexOf(',') + 1);
+                binary = true;
+            }
+            window.addEventListener('tablet-project-save', done, {once: true});
+            storage.saveProject(name, data, binary);
+        } catch (error) {
+            window.removeEventListener('tablet-project-save', done);
+            console.error(error);
+            Blockbench.showQuickMessage('Could not prepare the export.');
+            done();
+        }
+    }
+
     function failed() {
         Blockbench.showQuickMessage('Autosave failed. Save your project manually.');
     }
@@ -74,7 +122,7 @@
     }
 
     function snapshot() {
-        if (!database || !window.Project || Project.saved) return;
+        if (!database || !window.Project || Project.saved || Undo.current_save) return;
         try {
             const id = Project.uuid;
             const name = Project.name || 'Untitled';
@@ -116,7 +164,7 @@
         };
     }
 
-    window.TabletFiles = {picked, opened, save, snapshot, restore};
+    window.TabletFiles = {picked, opened, save, snapshot, restore, exportFile};
     window.addEventListener('load', () => {
         Blockbench.on('saved_state_changed', ({project, saved}) => {
             if (!saved) revisions.set(project, (revisions.get(project) || 0) + 1);
@@ -130,12 +178,16 @@
         open.onsuccess = () => {
             database = open.result;
             refresh();
+            let retry;
             setInterval(function autosave() {
-                if (window.Project && Undo.current_save) {
-                    setTimeout(autosave, 1000);
-                } else {
-                    snapshot();
+                clearTimeout(retry);
+                const owner = window.Project;
+                function attempt() {
+                    if (!owner || owner !== window.Project) return;
+                    if (Undo.current_save) retry = setTimeout(attempt, 1000);
+                    else snapshot();
                 }
+                attempt();
             }, 300000);
         };
     }, {once: true});

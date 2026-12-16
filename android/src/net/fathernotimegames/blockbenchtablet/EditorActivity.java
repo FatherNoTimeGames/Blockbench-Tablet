@@ -55,6 +55,7 @@ public final class EditorActivity extends Activity {
     private volatile String picked = "[]";
     private String pendingProject;
     private String pendingProjectName;
+    private boolean binaryExport;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -198,7 +199,7 @@ public final class EditorActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void saveProject(String name, String content) {
+        public void saveProject(String name, String content, boolean binary) {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) {
                     return;
@@ -209,6 +210,7 @@ public final class EditorActivity extends Activity {
                 }
                 pendingProject = content;
                 pendingProjectName = name;
+                binaryExport = binary;
                 Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/octet-stream")
@@ -265,7 +267,8 @@ public final class EditorActivity extends Activity {
             String content = pendingProject;
             String name = pendingProjectName;
             int flags = data.getFlags();
-            fileWriter.execute(() -> writeProject(destination, content, name, flags));
+            boolean binary = binaryExport;
+            fileWriter.execute(() -> writeProject(destination, content, name, flags, binary));
         }
     }
 
@@ -364,7 +367,8 @@ public final class EditorActivity extends Activity {
             }
             new AlertDialog.Builder(this)
                     .setTitle("Overwrite " + name + "?")
-                    .setMessage("Replace the existing project?\n" + DocumentsContract.getDocumentId(uri))
+                    .setMessage("Replace the existing project?\n" + (DocumentsContract.isDocumentUri(this, uri)
+                            ? DocumentsContract.getDocumentId(uri) : uri.getLastPathSegment()))
                     .setNegativeButton("Cancel", (d, which) -> endModel(null, null))
                     .setOnCancelListener(d -> endModel(null, null))
                     .setNeutralButton("Save as…", (d, which) -> nameModel(lastFolder()))
@@ -460,12 +464,12 @@ public final class EditorActivity extends Activity {
         return documents;
     }
 
-    private void writeProject(Uri destination, String content, String name, int flags) {
+    private void writeProject(Uri destination, String content, String name, int flags, boolean binary) {
         try (OutputStream stream = getContentResolver().openOutputStream(destination, "wt")) {
             if (stream == null) {
                 throw new IOException("Document provider returned no output stream");
             }
-            if (name.toLowerCase(Locale.ROOT).endsWith(".glb")) {
+            if (binary) {
                 // Decode aligned groups of four characters to limit temporary memory.
                 final int chunk = 64 * 1024;
                 for (int offset = 0; offset < content.length(); offset += chunk) {

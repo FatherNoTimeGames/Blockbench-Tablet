@@ -113,10 +113,15 @@
     }
     function straighten(k) {
         const edit=selection(), ids=chosen(edit.mesh);
-        const nodes=edit.islands.flatMap(i=>i.nodes).filter(v=>ids.has(v.id));
-        if(nodes.length<2) fail('Select at least two UV vertices.');
-        const value=round(coords(nodes,k).reduce((a,b)=>a+b,0)/nodes.length,grid());
-        for(const v of nodes) v.uv[k]=value;
+        let aligned=false;
+        for(const island of edit.islands) {
+            const nodes=island.nodes.filter(v=>ids.has(v.id));
+            if(nodes.length<2) continue;
+            const value=round(coords(nodes,k).reduce((a,b)=>a+b,0)/nodes.length,grid());
+            for(const v of nodes) v.uv[k]=value;
+            aligned=true;
+        }
+        if(!aligned) fail('Select at least two UV vertices on the same island.');
         commit(edit,'Straighten UVs');
     }
     function pin(mode) {

@@ -1,6 +1,6 @@
 # Android prototype
 
-The APK wraps Blockbench v5.2.4 at [the pinned upstream revision](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e). The wrapper serves bundled editor assets from a local WebView origin. Blockbench's normal Open Model action uses Android's document picker. The [tablet file integration](../patches/tablet-files.patch) routes project saves through the [editor bridge](../android/tablet-files.js) and [Android document provider](../android/src/net/fathernotimegames/blockbenchtablet/EditorActivity.java). The [export patch](../patches/project-storage.patch) handles glTF, GLB and additional .bbmodel exports.
+The APK wraps Blockbench v5.2.4 at [the pinned upstream revision](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e). The wrapper serves bundled editor assets from a local WebView origin. Blockbench's normal Open Model action uses Android's document picker. The [tablet file integration](../patches/tablet-files.patch) routes project saves through the [editor bridge](../android/tablet-files.js) and [Android document provider](../android/src/net/fathernotimegames/blockbenchtablet/EditorActivity.java). The [export patch](../patches/project-storage.patch) routes standard file exports through the same Android bridge.
 
 ## Project saves
 
@@ -10,7 +10,7 @@ The writer checks for name collisions, copies the old bytes to temporary storage
 
 **Confirmed** — Check for unsaved work every five minutes while the editor is running. Keep Blockbench crash recovery independent.
 
-**Provisional** — Store one autosave per edited tab in a separate IndexedDB database, up to ten recent snapshots across tabs and sessions. This protects manual saves from unconfirmed overwrites. Switching away from a changed tab also takes a snapshot. A pending edit delays the timer until the edit ends. Android can pause timers in the background. Open a copy from Autosaves on the start page and use Save Project to keep it. Clearing app storage or uninstalling removes these copies.
+**Provisional** — Store one autosave per edited tab in a separate IndexedDB database, up to ten recent snapshots across tabs and sessions. This protects manual saves from unconfirmed overwrites. Switching away from a changed tab also takes a snapshot. During an unfinished edit, skip tab-switch snapshots and keep one pending timer retry for the active project. Switching tabs cancels that retry to avoid capturing another project. Android can pause timers in the background. Open a copy from Autosaves on the start page and use Save Project to keep it. Clearing app storage or uninstalling removes these copies.
 
 ## Build
 
@@ -25,15 +25,20 @@ The pinned upstream source, the patch, the Android wrapper, and the build script
 3. Close the app, reopen it in airplane mode, and use File → Open Model to open that .bbmodel. Verify the cube is intact.
 4. Edit the cube and cancel Overwrite. Verify that the document is unchanged. Retry, confirm, and check that there is only one file. Save As to another folder under the same name. Confirm that further saves target the new file.
 5. Make another edit, leave the editor active for five minutes, and open the start page. Check that the autosave includes the edit, the manual file does not, and recovery still works after an interrupted session.
-
 6. Use File → Export → glTF. Confirm ASCII and Binary separately. Check the proposed extensions, cancel and retry, then open each saved model in a compatible viewer. Check that Recent Projects still lists only projects.
+
+7. Save a painted PNG. Cancel once, confirm the texture still needs saving, then retry. Reopen the PNG and check transparency. Export two textures together and check each destination prompt.
 
 ## Model exports
 
-**Confirmed** — Confirm in the glTF options opens Android's Create Document picker for each .gltf or .glb export. The WebView cannot save these through the upstream browser download path. The editor passes JSON as text and base64-encodes binary GLB for the string bridge. Android decodes aligned chunks and signals success after closing the stream. Export leaves the project destination and recents unchanged. Other non-project exports still use Blockbench's web download path. Input and layout work are tracked in the [roadmap](ROADMAP.md).
+**Confirmed** — Confirm in the glTF options opens Android's Create Document picker for each .gltf or .glb export. The WebView cannot save these through the upstream browser download path. The editor passes JSON as text and base64-encodes binary GLB for the string bridge. Android decodes aligned chunks and signals success after closing the stream. Export leaves the project destination and recents unchanged. As of 0.6.3, standard exports including PNG textures, text and ZIP files use the picker in sequence. The editor sends an explicit binary flag so renaming a file cannot change how Android writes its bytes. A canceled write skips the success callback. Custom writers retain their own behavior. Input and layout work are tracked in the [roadmap](ROADMAP.md).
 
 ## Recent projects
 
 The start page now shows a **Recent Projects** list alongside the existing **Open Model** button. It keeps up to 20 local .bbmodel documents, ordered by last access. Saving a project or selecting one in the picker adds it when the provider grants persistent read access. A recent entry reopens the original document and moves to the top. If a document becomes unavailable, use **Open Model** to locate it again.
 
 For the next tablet check, install the update, turn on airplane mode, save a cube locally, and close the app. Reopen that project from **Recent Projects**, then open another .bbmodel through the picker and verify that both names appear after restarting. Test with locally stored files because cloud-backed documents can require a connection.
+
+## Packaged regression test
+
+Extract the APK into a scratch directory. With Playwright and Chromium installed, run `node tests/editor.cjs <extracted-directory>/assets/editor`. Set CHROME for a custom Chromium executable. The [test](../tests/editor.cjs) blocks external requests and simulates the Android bridge. It checks seam isolation, PNG cancellation and retry, queued binary and text exports, and autosave restoration of a mesh, texture and keyed animation. Native storage still needs the tablet check above.
