@@ -12,7 +12,7 @@
 | 3 | [Tablet layout](TABLET-LAYOUT.md) | Common tools and modifiers are comfortable to reach in landscape at 80% scale | Sol |
 | 4 | Painting workflow | Paint the same texture in the 2D panel and 3D viewport with reliable pressure and responsive navigation | Sol |
 | 5 | [Mesh UV unwrap](UV.md) | Mark seams on a representative low-poly head, unwrap connected islands, and inspect a checker texture for distortion and unwanted splits or overlaps | Astra for algorithm selection and validation. Sol for established integration. |
-| 6 | Advanced UV editing | Test [pixel-aware Relax](UV.md#relax-uvs) first. Evaluate packing refinements, pinning, stitching, texel density and broader pixel snapping against real meshes | Sol for standard controls. Astra for difficult geometry. |
+| 6 | Advanced UV editing | Test [Relax](UV.md#relax-uvs) and [UV refinement](UV.md#uv-refinement) with a shared atlas. Stitching and advanced packing are deferred | Sol for standard controls. Astra for difficult geometry. |
 | 7 | Tablet UI optimization pass | On the Galaxy Tab S10 Lite in landscape, complete a model → unwrap → paint → save workflow with touch and S Pen. Check that common actions are easy to reach, panels leave enough working space, and dialogs fit on screen. | Sol |
 | 8 | Stability and performance | Verify save and reopen, recovery, and responsiveness with representative projects on the tablet | Sol. Astra for difficult performance diagnosis. |
 

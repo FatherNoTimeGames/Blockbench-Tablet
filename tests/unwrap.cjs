@@ -109,3 +109,14 @@ assert.equal(layout.prepareRelax(split,Object.keys(split.faces),{...pixel,scale:
 const collapsed=plane([0,0,4],[0,2]);
 assert.throws(()=>layout.prepareRelax(collapsed,Object.keys(collapsed.faces),pixel),/collapsed/);
 console.log('Half pixels, existing UV splits and collapsed faces passed');
+const tools=require('../android/uv-tools.js');
+const grid=plane([0,3,8],[0,5,8]);
+for(const f of Object.values(grid.faces)) if(f.uv['1,1']) f.uv['1,1']=[5,4];
+const quads=layout.existing(grid,Object.keys(grid.faces),[1,1]);
+tools.rectangle(quads[0],1);
+for(const v of quads[0].nodes) assert.deepEqual(v.uv,v.p.slice(0,2).map(x=>x*4));
+assert.equal(tools.density(quads),4);
+grid.tablet_uv_pins=['1,1'];
+const pinned=layout.prepareRelax(grid,Object.keys(grid.faces),{...pixel,scale:[1,1]})(100)[0];
+assert.deepEqual(pinned.nodes.find(n=>n.id==='1,1').uv,[5,4]);
+console.log('Rectangularize, density and pin checks passed');

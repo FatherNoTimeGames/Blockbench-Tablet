@@ -1,0 +1,26 @@
+--- a/js/uv/uv.js
++++ b/js/uv/uv.js
+@@ -3579,0 +3580,2 @@
++					const pixelStep = Modes.edit && uv_grid !== false && snap === undefined && window.TabletUV?.step();
++					const pixelScale = pixelStep && window.TabletUV.scaleFor(scope.texture);
+@@ -3602,0 +3605,9 @@
++						if (pixelStep) {
++							for (const axis of [0, 1]) {
++								const delta = axis ? e1.clientY - event.clientY + viewport.scrollTop - initial_scroll_offset[1]
++									: e1.clientX - event.clientX + viewport.scrollLeft - initial_scroll_offset[0];
++								const unit = pixelStep / pixelScale[axis];
++								const size = axis ? scope.inner_height : scope.inner_width;
++								pos[axis] = Math.round(delta * UVEditor.getResolution(axis) / size / unit) * unit;
++							}
++						}
+@@ -3817,0 +3829 @@
++							if (!do_move_uv) window.TabletUV?.finishDrag(elements, false);
+@@ -3884,0 +3897 @@
++							window.TabletUV?.finishDrag(elements, false);
+@@ -4142,0 +4156 @@
++							window.TabletUV?.finishDrag(elements, false);
+@@ -4215,0 +4230 @@
++							window.TabletUV?.finishDrag(elements, true);
+@@ -5163 +5178 @@
+-												:class="{main_corner: index == 0, selected: element.getSelectedVertices().includes(key)}"
++												:class="{main_corner: index == 0, selected: element.getSelectedVertices().includes(key), tablet_pinned: element.tablet_uv_pins?.includes(key)}"

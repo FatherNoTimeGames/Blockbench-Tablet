@@ -17,6 +17,7 @@ const lastPenPoint = new WeakMap();
 let lastElement;
 let orbit;
 let transformPointer;
+let uvPen;
 let picking;
 let lastSample;
 let surface;
@@ -102,6 +103,28 @@ function handlePointer(event) {
     const down = event.type === 'pointerdown';
     const move = event.type === 'pointermove';
     const id = event.pointerId;
+    // UV handles still listen to mouse or legacy touch drags. Forward the pen
+    // once while keeping finger navigation and pressure-based painting separate.
+    if (down && event.pointerType === 'pen' && event.button === 0 &&
+        target?.id === 'uv_viewport' && Modes.edit &&
+        event.target.closest('.uv_face, #uv_scale_handle')) {
+        uvPen = pen = event;
+        fingers.clear();
+        if (event.isTrusted) target.setPointerCapture(id);
+        consume(event);
+        event.target.dispatchEvent(new MouseEvent('mousedown', event));
+        return;
+    }
+    if (uvPen?.pointerId === id) {
+        consume(event);
+        if (!move) uvPen = pen = null;
+        document.dispatchEvent(new MouseEvent(move ? 'mousemove' : 'mouseup', {
+            bubbles:true, cancelable:true, button:0, buttons:move?1:0,
+            clientX:event.clientX,clientY:event.clientY,
+            ctrlKey:event.ctrlKey,shiftKey:event.shiftKey,altKey:event.altKey
+        }));
+        return;
+    }
     // Blockbench's gizmo consumes mouse events with button 0, including during
     // movement. Android pen moves report -1 and may never emit a mouse drag.
     if (transformPointer?.pointerId === id) {

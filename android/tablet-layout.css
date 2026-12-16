@@ -110,3 +110,7 @@ body.is_mobile.is_landscape #work_screen.tablet-workspace.tablet-panel-focus #ce
     border: 0 dashed var(--color-accent);
     filter: drop-shadow(0 0 1px var(--color-dark));
 }
+
+#uv_viewport .uv_mesh_vertex.tablet_pinned {
+    box-shadow: 0 0 0 2px #ff5377, 0 0 0 3px #401024;
+}

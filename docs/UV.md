@@ -28,6 +28,16 @@ For a head, start with a rear seam extending from the crown toward the chin. Ins
 
 **Provisional decision** — Use a local [least squares conformal solver](../android/unwrap.js) to preserve angles on triangles while honoring Blockbench face corners and seam marks. It fixes two distant boundary vertices per island, normalizes island areas, checks for flips and intersections, and tries two shelf packing directions with a shared scale. The [dialog](../android/tablet-uv.js) draws a separate checker preview without replacing materials. The software preview uses triangle depth sorting and can show artifacts on concave surfaces. No external plugin, service or new runtime dependency is required.
 
-**Limits** — One mesh, one texture per operation, at most 4096 selected faces. Larger solves may take time on the tablet. The check covers the new layout only. Separate tools for pinning, stitching, global texel density and general pixel snapping remain [deferred](ROADMAP.md).
+**Limits** — One mesh, one texture per operation, at most 4096 selected faces. Larger solves may take time on the tablet. The check covers the new layout only. Stitching and advanced packing remain [deferred](ROADMAP.md).
 
 **Checks** — Run `node tests/unwrap.cjs`. On hardware, check a 12-sided pillar with a bevel, inspect the cut, cancel, apply to a free region, undo and reopen a saved copy. Later repeat with an artist-made head, checking for unexpected splits and distortion. Compare checker size across the cheeks, nose and poles.
+
+## UV refinement
+
+**Implemented in 0.6.1** — Use the **UV** menu in Edit mode. The [tools](../android/uv-tools.js) edit one mesh at a time. In Face mode choose the relevant faces. In Object mode the mesh is the selection. Use one texture at a time. Edits are undoable. None of these actions repaint the bitmap or check other islands for conflicts.
+
+- **Pixel Snapping** remembers Whole pixels, Half pixels or Blockbench default across restarts. Opt in once. The [drag integration](../patches/pixel-grid.patch) uses actual bitmap dimensions for face, scale and vertex drags. Rounding can be skipped if it would flatten or flip a triangle. Box UV and moving artwork along with UVs retain their native placement rules.
+- **Texel Density** measures pixels per local model unit using the square root of total pixel area divided by surface area. Choose Remember selection as reference on the floor, then Match density on another mesh. The reference survives project switches. Each selected island scales independently around its center and shifts inward if needed to fit. Check the remaining atlas space afterward. Exact density can produce fractional pixels.
+- **Rectangularize UVs** fits connected open quad grids to their current UV bounds. It uses average 3D edge lengths per row and column. Leave caps out. Cut or unwrap a closed strip first.
+- **Straighten Horizontally** or **Straighten Vertically** aligns selected UV vertices on selected faces to their mean row or column. Use Shift to select multiple points. Straighten and Rectangularize respect Pixel Snapping.
+- **Pin for Relax** protects the selected mesh vertices, including their copies across UV seams. Red markers appear in the UV editor and Relax preview. **Unpin for Relax** and **Clear Relax Pins** remove the constraints. Pins are stored in the .bbmodel and only constrain Relax.

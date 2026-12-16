@@ -280,7 +280,7 @@
         // A shared variable keeps a whole straight pixel row or column together.
         const groups=new Set(), springs=[];
         for(const node of nodes) {
-            const pinned=fixed.get(node.id)?.some(p=>length(sub(node.uv,p))<1e-6);
+            const pinned=node.pinned || fixed.get(node.id)?.some(p=>length(sub(node.uv,p))<1e-6);
             node.vars=node.uv.map((value,axis)=>{
                 const g={value,axis,locked:pinned || (!slide && node.boundary),members:[node]};
                 groups.add(g);
@@ -369,6 +369,8 @@
         };
     }
 
+    layout.existing=(mesh,keys,scale)=>charts(mesh,keys,-1,0,scale);
+
     layout.prepareRelax=function(mesh,keys,options) {
         check(keys.length<=4096,'Select up to 4096 faces per relax.');
         const {scale}=options;
@@ -381,6 +383,8 @@
                 fixed.get(id).push(face.uv[id].map((x,k)=>x*scale[k]));
             }
         }
+        const pins=new Set(mesh.tablet_uv_pins);
+        for(const island of islands) for(const node of island.nodes) node.pinned=pins.has(node.id);
         const update=islands.map(chart=>relaxIsland(chart,options,fixed));
         return strength=>{
             for(const apply of update) apply(strength);

@@ -131,6 +131,14 @@
                     ctx.stroke();
                 }
             }
+            if(relax) {
+                ctx.fillStyle='#ff5377';
+                for(const chart of islands) for(const v of chart.nodes) if(v.pinned) {
+                    ctx.beginPath();
+                    ctx.arc(...v.uv,6/scale,0,2*Math.PI);
+                    ctx.fill();
+                }
+            }
             ctx.restore();
             showChecker(view,islands,yaw,pitch,width,height);
         }
