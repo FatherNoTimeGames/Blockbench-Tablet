@@ -1,3 +1,4 @@
+import { IslandLock } from "./tablet_island_lock";
 // Face mirror targets use texture-pixel coordinates so the 2D and 3D brush paths agree.
 export const FaceMirror = {
 	axis: null,
@@ -20,6 +21,7 @@ export const FaceMirror = {
 	},
 
 	enable(axis) {
+		IslandLock.reset();
 		this.axis = axis;
 		if (Toolbox.selected.id !== 'brush_tool' && Toolbox.selected.id !== 'eraser') {
 			BarItems.brush_tool.select();

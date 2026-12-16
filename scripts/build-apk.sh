@@ -20,13 +20,15 @@ fi
 (
     cd "$source_dir"
     test "$(git rev-parse HEAD)" = "$upstream_sha"
-    git restore js/file_system.ts js/interface/start_screen.ts js/preview/OrbitControls.js js/interface/setup_settings.js js/interface/toolbars.ts js/texturing/painter.js js/uv/uv.js js/texturing/textures.js js/formats/bbmodel.js js/io/project.ts js/modeling/transform/transform_gizmo.js
+    git restore js/file_system.ts js/interface/start_screen.ts js/preview/OrbitControls.js js/interface/setup_settings.js js/interface/toolbars.ts js/texturing/painter.js js/uv/uv.js js/texturing/textures.js js/formats/bbmodel.js js/io/project.ts js/modeling/transform/transform_gizmo.js js/interface/menu_bar.ts
     git apply --unidiff-zero "$root/patches/project-storage.patch"
     git apply --unidiff-zero "$root/patches/recent-projects.patch"
     git apply --unidiff-zero "$root/patches/tablet.patch"
     git apply --unidiff-zero "$root/patches/face-mirror.patch"
     git apply --unidiff-zero "$root/patches/tablet-files.patch"
     git apply --unidiff-zero "$root/patches/pixel-grid.patch"
+    git apply --unidiff-zero "$root/patches/island-lock.patch"
+    cp "$root/android/island-lock.js" js/texturing/tablet_island_lock.js
     cp "$root/android/face-mirror.js" js/texturing/tablet_face_mirror.js
     npm ci --ignore-scripts
     npm run build-web

@@ -29,7 +29,7 @@
         const toolbar = new Toolbar('tablet_quick', {
             name: 'Tablet shortcuts', vertical: true,
             children: ['undo', 'redo', 'save_project', 'move_tool', 'rotate_tool', 'resize_tool',
-                'brush_tool', 'eraser', 'color_picker', 'tablet_face_mirror', 'tablet_shift', 'tablet_ctrl', 'tablet_alt', 'tablet_panels']
+                'brush_tool', 'eraser', 'color_picker', 'tablet_face_mirror', 'tablet_island_lock', 'tablet_shift', 'tablet_ctrl', 'tablet_alt', 'tablet_panels']
         });
         const handle = document.createElement('button');
         handle.append(Blockbench.getIconNode('drag_indicator'));

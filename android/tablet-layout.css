@@ -114,3 +114,16 @@ body.is_mobile.is_landscape #work_screen.tablet-workspace.tablet-panel-focus #ce
 #uv_viewport .uv_mesh_vertex.tablet_pinned {
     box-shadow: 0 0 0 2px #ff5377, 0 0 0 3px #401024;
 }
+
+#uv_frame .tablet-island-guide {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 4;
+    pointer-events: none;
+    fill: none;
+    stroke: #ffcd57;
+    stroke-width: 1.5px;
+    filter: drop-shadow(0 0 1px #332400);
+}

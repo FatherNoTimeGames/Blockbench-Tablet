@@ -32,3 +32,13 @@ With a textured test mesh, paint short strokes and hold the S Pen in one place f
 Use a cube face or mesh quad whose UVs form an axis-aligned rectangle inside the texture. Use a unique UV region when each face needs independent paint. Faces sharing texels will show the same changes. Face Mirror takes precedence over standard mirror and brush lock settings for Brush and Eraser. It uses a texture-space brush and bypasses pixel-perfect corner cleanup during mirrored strokes. The pinned face clears when leaving the project.
 
 **Hardware check.** On a textured plane with a separate UV region, tap to pick the face, paint near one edge in the Texture panel, verify the reflection and clipping, then undo once. Switch axis and repeat with the S Pen in the 3D view.
+
+## Island Lock
+
+**Implemented in 0.6.2.** In Paint mode tap **Paint → Island Lock** or the lock shortcut. Tap the target in the viewport or texture panel. The first tap picks without painting. Gold outlines show the locked faces in the texture panel. Use Brush or Eraser in either view. Tap the shortcut again to pick another island or turn off the lock. Leaving Paint mode or switching projects clears it.
+
+The [mask](../android/island-lock.js) follows shared mesh edges with matching UV coordinates on the same editable texture. A cube face counts as one island. An unwrapped seam separates islands when its UVs split. Each row is clipped using texel centers, including along diagonal edges and on offset layers. Picking ambiguous overlapping UVs requires the 3D view. Any faces sharing the same texture pixels still display edits to those pixels.
+
+[Painter integration](../patches/island-lock.patch) clips texture-space brush and eraser strokes. Picking a color remains available. Turn the lock off for fill, gradients, shapes and other paint tools. Island Lock and Face Mirror switch each other off. Standard mirroring, screen projection and pixel-perfect corner cleanup are bypassed for locked brush strokes.
+
+**Tablet check** — On a shared atlas, lock the pillar shaft and drag a soft brush across a boundary in each view. The stroke should cross joined shaft faces and stop at the cap or an adjacent island. Undo, try an eraser, then turn off the lock and confirm normal painting resumes.

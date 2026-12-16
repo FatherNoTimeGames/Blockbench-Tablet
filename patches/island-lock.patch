@@ -1,0 +1,65 @@
+--- a/js/texturing/painter.js
++++ b/js/texturing/painter.js
+@@ -0,0 +1 @@
++import { IslandLock } from './tablet_island_lock';
+@@ -144,0 +146,2 @@
++			const island = Painter.current.island;
++			if (island && (!island.includes(data) || island.texture !== texture)) return;
+@@ -225,0 +229,5 @@
++		Painter.current.island = IslandLock.start(texture, x, y, data);
++		if (Painter.current.island === false) {
++			Painter.paint_stroke_canceled = true;
++			return;
++		}
+@@ -253 +261 @@
+-		Painter.current.use_screen_projection = !Painter.current.faceMirror && !!data && Toolbox.selected.brush?.screen_space && BarItems.screen_space_brush_projection.value;
++		Painter.current.use_screen_projection = !Painter.current.island && !Painter.current.faceMirror && !!data && Toolbox.selected.brush?.screen_space && BarItems.screen_space_brush_projection.value;
+@@ -307,0 +316 @@
++		if (Painter.current.island && Painter.current.island.texture !== texture) return;
+@@ -351,0 +361 @@
++		delete Painter.current.island;
+@@ -456 +466 @@
+-		if (!Painter.current.faceMirror && BarItems.brush_lock_mode.value == 'selected_faces' && Painter.current.element) {
++		if (!Painter.current.island && !Painter.current.faceMirror && BarItems.brush_lock_mode.value == 'selected_faces' && Painter.current.element) {
+@@ -468 +478 @@
+-		if (!Painter.current.faceMirror && Painter.mirror_painting && !is_opposite && !use_screen_projection) {
++		if (!Painter.current.island && !Painter.current.faceMirror && Painter.mirror_painting && !is_opposite && !use_screen_projection) {
+@@ -500 +510 @@
+-			let rect = Painter.current.faceMirror?.bounds || Painter.editing_area || Painter.setupRectFromFace(uvTag, texture);
++			let rect = Painter.current.island ? [0, 0, texture.width, texture.height] : Painter.current.faceMirror?.bounds || Painter.editing_area || Painter.setupRectFromFace(uvTag, texture);
+@@ -530 +540 @@
+-		if (!Painter.current.faceMirror && Painter.current.element instanceof Mesh) {
++		if (!Painter.current.island && !Painter.current.faceMirror && Painter.current.element instanceof Mesh) {
+@@ -578 +588 @@
+-			let face_matrix = !Painter.current.faceMirror && settings.paint_side_restrict.value && Painter.current.face_matrices[matrix_id];
++			let face_matrix = !Painter.current.island && !Painter.current.faceMirror && settings.paint_side_restrict.value && Painter.current.face_matrices[matrix_id];
+@@ -1151 +1161 @@
+-			if (!Painter.current.faceMirror && Toolbox.selected.brush?.pixel_perfect && BarItems.pixel_perfect_drawing.value && BarItems.slider_brush_size.get() == 1) {
++			if (!Painter.current.island && !Painter.current.faceMirror && Toolbox.selected.brush?.pixel_perfect && BarItems.pixel_perfect_drawing.value && BarItems.slider_brush_size.get() == 1) {
+@@ -1978,0 +1989 @@
++			if (Painter.current.island && !Painter.current.island.allows(px, py)) return;
+@@ -1984 +1995 @@
+-			const area = settings.paint_side_restrict.value && Painter.editing_area;
++			const area = !Painter.current.island && settings.paint_side_restrict.value && Painter.editing_area;
+@@ -2837,0 +2849 @@
++	IslandLock.setup(FaceMirror);
+--- a/js/uv/uv.js
++++ b/js/uv/uv.js
+@@ -0,0 +1 @@
++import { IslandLock } from '../texturing/tablet_island_lock';
+@@ -250 +251 @@
+-			if (!Painter.current.faceMirror && Painter.current.face !== UVEditor.getSelectedFaces(null)[0]) {
++			if (!Painter.current.island && !Painter.current.faceMirror && Painter.current.face !== UVEditor.getSelectedFaces(null)[0]) {
+@@ -2864,0 +2866,4 @@
++				islandGuide() {
++					const target = IslandLock.target;
++					return this.mode === 'paint' && target?.texture === this.texture && target;
++				},
+@@ -5218,0 +5224,3 @@
++							<svg v-if="islandGuide" class="tablet-island-guide" :viewBox="islandGuide.viewBox" preserveAspectRatio="none">
++								<path :d="islandGuide.path" vector-effect="non-scaling-stroke" />
++							</svg>
+--- a/js/interface/menu_bar.ts
++++ b/js/interface/menu_bar.ts
+@@ -415,0 +416 @@
++			'tablet_island_lock',
