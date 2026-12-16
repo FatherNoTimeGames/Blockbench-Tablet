@@ -15,4 +15,4 @@
 
 Registry snapshot: [1c4e7e9](https://github.com/JannisX11/blockbench-plugins/tree/1c4e7e9fd4688aa02770c9ce0a9623a7a99a494f). Brush Tuna 1.0.6, UV Locker 1.0.0, MTools 2.1.0, IK Tools 2.6.1, and Repeating Textures 3.0.0 registered through the local-file loader in the bundled Blockbench 5.2.4 editor running in Chromium with external requests blocked. This verifies initial loading only. Tablet interaction, offline restart, and export checks remain open.
 
-**Organic UV milestone.** No reviewed plugin supplies seam-aware flattening suitable for the target workflow. [xatlas](https://github.com/jpcy/xatlas) is a library to evaluate for UV chart generation and packing. Test how it handles artist-marked seams and a low-poly head before choosing it.
+**Organic UV milestone.** No reviewed plugin supplied seam-aware flattening for the target workflow. The [Phase 5 prototype](UV.md#scope-and-verification) uses a local solver. Evaluation of [xatlas](https://github.com/jpcy/xatlas) is deferred unless real meshes reveal a need for another approach.

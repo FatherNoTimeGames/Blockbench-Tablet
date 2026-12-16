@@ -7,6 +7,7 @@ Adapt the Blockbench web editor into an offline Android APK for making low-poly 
 - [Roadmap and model switching](ROADMAP.md)
 - [Plugin evaluation](PLUGINS.md)
 - [Input and painting requirements](INPUT.md)
+- [Mesh UV unwrap](UV.md)
 - [Tablet layout and shortcut bar](TABLET-LAYOUT.md)
 
 Start each session with the status page and read the relevant sections and diffs. Use this folder as the source of truth. Follow Read → Discuss → Decide → Document → Verify. Label decisions confirmed, provisional, open, or deferred. Record each decision and its reason once and link to it elsewhere. Bring major design and scope choices back to Tanner.

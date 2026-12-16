@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'tests/unwrap.cjs'
       - 'patches/**'
       - 'scripts/build-apk.sh'
       - '.github/workflows/android.yml'
@@ -16,10 +17,13 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
+      # The geometry tests use only Node built-ins.
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check UV unwrap geometry
+        run: node tests/unwrap.cjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
