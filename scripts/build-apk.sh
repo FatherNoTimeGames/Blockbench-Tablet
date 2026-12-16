@@ -20,7 +20,7 @@ fi
 (
     cd "$source_dir"
     test "$(git rev-parse HEAD)" = "$upstream_sha"
-    git restore js/file_system.ts js/interface/start_screen.ts js/preview/OrbitControls.js js/interface/setup_settings.js js/interface/toolbars.ts js/texturing/painter.js js/uv/uv.js js/texturing/textures.js js/formats/bbmodel.js js/io/project.ts
+    git restore js/file_system.ts js/interface/start_screen.ts js/preview/OrbitControls.js js/interface/setup_settings.js js/interface/toolbars.ts js/texturing/painter.js js/uv/uv.js js/texturing/textures.js js/formats/bbmodel.js js/io/project.ts js/modeling/transform/transform_gizmo.js
     git apply --unidiff-zero "$root/patches/project-storage.patch"
     git apply --unidiff-zero "$root/patches/recent-projects.patch"
     git apply --unidiff-zero "$root/patches/tablet.patch"

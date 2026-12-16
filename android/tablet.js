@@ -16,6 +16,7 @@ const fingers = new Map();
 const lastPenPoint = new WeakMap();
 let lastElement;
 let orbit;
+let transformPointer;
 let picking;
 let lastSample;
 let surface;
@@ -101,20 +102,55 @@ function handlePointer(event) {
     const down = event.type === 'pointerdown';
     const move = event.type === 'pointermove';
     const id = event.pointerId;
-    if (down && target && event.pointerType !== 'touch' && event.button === 0) {
+    // Blockbench's gizmo consumes mouse events with button 0, including during
+    // movement. Android pen moves report -1 and may never emit a mouse drag.
+    if (transformPointer?.pointerId === id) {
+        consume(event);
+        const mouse = new MouseEvent(move ? 'mousemove' : 'mouseup', {
+            clientX: event.clientX, clientY: event.clientY, button: 0, buttons: move ? 1 : 0,
+            shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey, metaKey: event.metaKey
+        });
+        if (move) {
+            if (Transformer.dragging) Transformer.tabletDragMove(mouse);
+        } else {
+            transformPointer = null;
+            if (Transformer.dragging) {
+                if (event.type === 'pointercancel') Transformer.cancelMovement(mouse);
+                else Transformer.tabletDragEnd(mouse);
+            }
+        }
+        return;
+    }
+    if (transformPointer && target) {
+        consume(event);
+        return;
+    }
+    const touch = event.pointerType === 'touch';
+    if (down && target && event.button === 0 && (!touch || (!pen && !fingers.size))) {
         const preview = previewFor(target);
         if (preview) {
-            const hit = preview.raycast(event);
+            if (event.pointerType === 'pen' || touch) {
+                Preview.selected = preview;
+                preview.occupyTransformer();
+                // A handle can overlap geometry. Test it before selecting a face or orbiting.
+                if (Transformer.visible) {
+                    Transformer.dispatchPointerHover(new MouseEvent('mousemove', event));
+                    if (Transformer.hoverAxis) {
+                        consume(event);
+                        transformPointer = event;
+                        fingers.clear();
+                        if (event.isTrusted) target.setPointerCapture(id);
+                        Transformer.simulateMouseDown(new MouseEvent('mousedown', event));
+                        return;
+                    }
+                }
+            }
+            const hit = !touch && preview.raycast(event);
             if (hit?.element) lastElement = hit.element;
             if (!hit && event.pointerType === 'pen' && (Modes.edit || Modes.paint)
                 && preview.controls.enableRotate && !event.shiftKey && !Pressing.overrides.shift) {
-                // Probe the transform handles without cancelling the real mouse events.
-                Transformer.dispatchPointerHover(new MouseEvent('mousemove', event));
-                if (!Transformer.visible || !Transformer.hoverAxis) {
-                    Preview.selected = preview;
-                    orbit = {preview, x:event.clientX, y:event.clientY};
-                    target.setPointerCapture(id);
-                }
+                orbit = {preview, x:event.clientX, y:event.clientY};
+                target.setPointerCapture(id);
             }
         }
     }
@@ -192,9 +228,10 @@ window.addEventListener('contextmenu', event => {
 }, true);
 window.addEventListener('blur', () => {
     fingers.clear();
-    if (pen) {
-        pen.target.dispatchEvent(new PointerEvent('pointercancel', {
-            bubbles: true, pointerType: 'pen', pointerId: pen.pointerId
+    const active = transformPointer || pen;
+    if (active) {
+        active.target.dispatchEvent(new PointerEvent('pointercancel', {
+            bubbles: true, pointerType: active.pointerType, pointerId: active.pointerId
         }));
     }
 });

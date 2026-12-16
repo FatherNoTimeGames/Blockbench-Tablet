@@ -1,12 +1,14 @@
 # Tablet input and painting
 
-**Confirmed.** The S Pen edits and paints, while fingers navigate on the canvas. Use the same input behavior in the 3D painting viewport and the 2D Texture panel. A pen tap paints a dab, a drag paints continuously, and holding the pen down stays part of the stroke. Prevent browser and editor long-press menus from interrupting pen contact. Tanner observed a menu after holding the pen in the Texture panel for roughly two seconds.
+**Confirmed.** The S Pen edits and paints, while fingers navigate on the canvas or drag a visible transform handle. Use the same input behavior in the 3D painting viewport and the 2D Texture panel. A pen tap paints a dab, a drag paints continuously, and holding the pen down stays part of the stroke. Prevent browser and editor long-press menus from interrupting pen contact. Tanner observed a menu after holding the pen in the Texture panel for roughly two seconds.
 
 **Confirmed.** Provide a touch-accessible way to open the full context options. Pen hold must never be a shortcut for those options.
 
 **Confirmed.** Favor a limited pixel-art palette. Omit automatic hue and saturation jitter to keep selected colors predictable. Default interface scale to 80% to match the preferred web workspace. Adjust it in Settings → Interface → Interface Scale.
 
-**Phase 2 prototype.** One finger orbits a perspective view or pans the texture. Two fingers pan and pinch to zoom. Texture options use the last pen contact or the center after navigation. While the pen is down, finger gestures are ignored on the canvas to reduce palm interference. The native Blockbench brush receives pen pressure. Hardware performance remains open.
+**Confirmed in 0.4.3** — In the 3D viewport, starting a drag directly on a visible transform handle gives that handle priority over geometry and navigation for both pen and finger. Blockbench listens for mouse or legacy touch drags on handles. Android stylus motion can arrive solely as pointer events, and the tablet layer suppresses legacy touch events to prevent duplicate gestures. The [tablet input handler](../android/tablet.js) now forwards the captured pointer to the [native Blockbench transform handlers](../patches/tablet.patch). Other canvas contacts cannot take over a transform. Check Move, Resize and Rotate with a mesh and a selected face. Verify that Undo reverses each drag and that dragging off the handles still orbits.
+
+**Phase 2 prototype.** Away from handles, one finger orbits a perspective view or pans the texture. Two fingers pan and pinch to zoom. Texture options use the last pen contact or the center after navigation. While the pen is down, finger gestures are ignored on the canvas to reduce palm interference. The native Blockbench brush receives pen pressure. Hardware performance remains open.
 
 **Confirmed in Phase 3.** Drag the S Pen from empty space in an unlocked perspective viewport to orbit in Edit or Paint. Starting over geometry keeps the active tool. Shift preserves the original selection gesture. The lower-left viewport ••• keeps clear of the compass and opens the last clicked element’s menu even after navigating. Missing or locked targets fall back to viewport options. The button bypasses secondary brush actions to avoid painting an accidental dot.
 

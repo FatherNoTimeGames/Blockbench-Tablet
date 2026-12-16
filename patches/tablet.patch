@@ -51,3 +51,9 @@ index 6b57fd7..61761a1 100644
 +			}
 +			return [pixel(uv_point.x, texture.canvas.width), pixel(1 - uv_point.y, texture.canvas.height)];
 +		}
+diff --git a/js/modeling/transform/transform_gizmo.js b/js/modeling/transform/transform_gizmo.js
+--- a/js/modeling/transform/transform_gizmo.js
++++ b/js/modeling/transform/transform_gizmo.js
+@@ -1510,0 +1511,2 @@
++			this.tabletDragMove = onPointerMove;
++			this.tabletDragEnd = onPointerUp;
