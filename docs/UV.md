@@ -1,6 +1,16 @@
-# Mesh UV unwrap
+# Mesh UV tools
 
 **Phase 5 prototype, 0.5.0.** In Edit mode select one mesh and open **Mesh → Unwrap Mesh** or **UV → Unwrap Mesh**. In Face mode a nonempty selection defaults to just those faces. Other modes default to the whole mesh. A Blockbench cube needs conversion to a mesh first.
+
+## Relax UVs
+
+**Phase 6 prototype, 0.6.0.** In Edit mode select an existing UV island’s faces in Face mode or select one mesh in Object mode. Choose **UV → Relax UVs** or **Mesh → Relax UVs**. The tool works in place. It preserves the existing UV splits and skips repacking. Use it before painting when possible. Changing UVs moves the image on the surface even though the texture file stays unchanged.
+
+**Pixel art** defaults to whole texture pixels. Half pixels allow finer adjustments. Both keep connected horizontal and vertical edges aligned and round movable coordinates after relaxation. Protected edges can remain fractional. Smooth omits grid constraints. Compare the original dashed gold outline with the proposed UVs and drag the checker to inspect the result. Strength 0 shows the original. Positive strengths interpolate before rounding, so pixel steps can appear sudden.
+
+**Slide along straight borders** lets points move along horizontal or vertical runs. Corners and sloping boundaries stay fixed. Turn it off to lock the entire perimeter. UVs matching an unselected neighbor at the same mesh vertex are protected. A single rectangle may have no free points. For a shaft, select the entire strip. For 12 equal panels, a 96-pixel inner width allows exactly 8 pixels each.
+
+**Provisional algorithm** — Match edge and diagonal lengths to the mesh at each island’s current average pixels per model unit. The solver rejects flips and checks for internal overlaps. It skips snapping for an island if rounding collapses a triangle, causes severe compression or increases RMS length error by more than half the grid step. It cannot fix a collapsed map, guarantee uniform density or detect overlaps between separate islands. Use Undo to revert a confirmed change in one step.
 
 ## Rounded pillar
 
@@ -18,6 +28,6 @@ For a head, start with a rear seam extending from the crown toward the chin. Ins
 
 **Provisional decision** — Use a local [least squares conformal solver](../android/unwrap.js) to preserve angles on triangles while honoring Blockbench face corners and seam marks. It fixes two distant boundary vertices per island, normalizes island areas, checks for flips and intersections, and tries two shelf packing directions with a shared scale. The [dialog](../android/tablet-uv.js) draws a separate checker preview without replacing materials. The software preview uses triangle depth sorting and can show artifacts on concave surfaces. No external plugin, service or new runtime dependency is required.
 
-**Limits** — One mesh, one texture per operation, at most 4096 selected faces. Larger solves may take time on the tablet. The check covers the new layout only. Separate tools for relaxation, pinning, stitching and pixel snapping remain deferred to [Phase 6](ROADMAP.md).
+**Limits** — One mesh, one texture per operation, at most 4096 selected faces. Larger solves may take time on the tablet. The check covers the new layout only. Separate tools for pinning, stitching, global texel density and general pixel snapping remain [deferred](ROADMAP.md).
 
 **Checks** — Run `node tests/unwrap.cjs`. On hardware, check a 12-sided pillar with a bevel, inspect the cut, cancel, apply to a free region, undo and reopen a saved copy. Later repeat with an artist-made head, checking for unexpected splits and distortion. Compare checker size across the cheeks, nose and poles.

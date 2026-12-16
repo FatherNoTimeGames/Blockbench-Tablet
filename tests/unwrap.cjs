@@ -61,3 +61,51 @@ head.cuts.add('6_8:cap6');
 const face=solve(head,{...opts,axis:-1});
 assert.equal(face.length,1);
 console.log('Closed head with rear seam passed');
+
+function plane(xs,ys,scale=[1,1]) {
+    const vertices={},faces={};
+    for(let y=0;y<ys.length;y++) for(let x=0;x<xs.length;x++) {
+        const id=(i,j)=>i+','+j;
+        vertices[id(x,y)]=[x,y,0];
+        if(x && y) {
+            const ring=[id(x-1,y-1),id(x,y-1),id(x,y),id(x-1,y)];
+            const uv={};
+            for(const v of ring) {
+                const [i,j]=vertices[v];
+                uv[v]=[xs[i]/scale[0],ys[j]/scale[1]];
+            }
+            faces[id(x,y)]={vertices:ring,uv,getSortedVertices:()=>ring};
+        }
+    }
+    return {vertices,faces,getSeam:()=>null};
+}
+const pixel={grid:1,slide:true,scale:[2,4]};
+const strip=plane([8,10,21,32],[32,40],pixel.scale);
+const preview=layout.prepareRelax(strip,Object.keys(strip.faces),pixel);
+const positions=chart=>chart.nodes.map(n=>n.uv.slice());
+const before=positions(preview(0)[0]);
+const after=preview(100)[0];
+assert(after.report.final<after.report.initial);
+assert.equal(after.report.moved,4);
+for(const v of after.nodes) assert.deepEqual(v.uv,[8+8*v.p[0],32+8*v.p[1]]);
+assert.deepEqual(positions(preview(0)[0]),before);
+assert.equal(layout.prepareRelax(strip,Object.keys(strip.faces),{...pixel,slide:false})(100)[0].report.moved,0);
+const partial=layout.prepareRelax(strip,['1,1','2,1'],pixel)(100)[0];
+assert(partial.nodes.filter(n=>n.p[0]===2).every(n=>n.uv[0]===21));
+const thin=plane([0,.2,.4],[0,.2]);
+const tiny=layout.prepareRelax(thin,Object.keys(thin.faces),{...pixel,scale:[1,1]})(100)[0];
+assert(tiny.report.skipped && tiny.nodes.every(v=>Math.abs(v.uv[0]-v.original[0])<1e-6));
+const distorted=plane([0,4,8],[0,4,8]);
+for(const f of Object.values(distorted.faces)) f.uv['1,1']=[5.7,3.2];
+const relaxed=layout.prepareRelax(distorted,Object.keys(distorted.faces),{...pixel,scale:[1,1],slide:false})(100)[0];
+assert.deepEqual(relaxed.nodes.find(n=>n.id==='1,1').uv,[4,4]);
+console.log('Pixel relaxation, selection, strength, border and narrow UV checks passed');
+const fractional=plane([0,1,5],[0,2.5]);
+const half=layout.prepareRelax(fractional,Object.keys(fractional.faces),{...pixel,scale:[1,1],grid:.5})(100)[0];
+assert(half.nodes.filter(v=>v.p[0]===1).every(v=>v.uv[0]===2.5));
+const split=plane([0,2,4],[0,2]);
+for(const uv of Object.values(split.faces['2,1'].uv)) uv[0]+=5;
+assert.equal(layout.prepareRelax(split,Object.keys(split.faces),{...pixel,scale:[1,1]})(100).length,2);
+const collapsed=plane([0,0,4],[0,2]);
+assert.throws(()=>layout.prepareRelax(collapsed,Object.keys(collapsed.faces),pixel),/collapsed/);
+console.log('Half pixels, existing UV splits and collapsed faces passed');

@@ -16,7 +16,7 @@
         return {low, size:sub(high,low)};
     }
 
-    function charts(mesh, keys, axis, back) {
+    function charts(mesh, keys, axis, back, scale) {
         const edges = new Map(), faces = [];
         const points = keys.flatMap(k => mesh.faces[k].vertices.map(v => mesh.vertices[v]));
         check(points.length, 'Select mesh faces to unwrap.');
@@ -46,7 +46,11 @@
             const face = mesh.faces[key], ids = face.getSortedVertices();
             if (ids.length < 3) continue;
             const corners = ids.map(id => ({id, p:mesh.vertices[id]}));
-            const f = {key,corners,adj:[]};
+            if(scale) for(const c of corners) {
+                c.uv=face.uv[c.id].map((x,k)=>x*scale[k]);
+                c.original=c.uv.slice();
+            }
+            const f = {key,corners,adj:[],border:[]};
             faces.push(f);
             if (axis >= 0) {
                 const normal = face.getNormal(true)[axis];
@@ -58,7 +62,7 @@
                 const next = corners[(i+1)%corners.length];
                 const edge = [c.id,next.id].sort().join('_');
                 if (!edges.has(edge)) edges.set(edge,[]);
-                edges.get(edge).push({f,c,next});
+                edges.get(edge).push({f,c,next,i});
             });
         }
         check(faces.length,'Select faces with at least three vertices.');
@@ -68,8 +72,13 @@
             const autoCut = v && axis>=0 && (u.f.cap!==v.f.cap ||
                 (!u.f.cap && Math.abs(u.f.angle-v.f.angle)>Math.PI));
             const mark = mesh.getSeam([u.c.id,u.next.id]);
-            if (!v || mark==='divide' || (autoCut && mark!=='join')) {
-                for (const e of pair) e.c.boundary = e.next.boundary = true;
+            const split=scale && v && (length(sub(u.c.uv,v.next.uv))>1e-7 ||
+                length(sub(u.next.uv,v.c.uv))>1e-7);
+            if (!v || split || mark==='divide' || (autoCut && mark!=='join')) {
+                for (const e of pair) {
+                    e.c.boundary = e.next.boundary = true;
+                    e.f.border[e.i]=true;
+                }
                 continue;
             }
             check(u.c.id===v.next.id,'Inconsistent face winding. Fix the normals or divide that edge.');
@@ -251,6 +260,134 @@
         }
         return islands;
     }
+    // Fit an existing island to its 3D edge lengths at the island's original
+    // area density. Both quad diagonals participate to penalize shear.
+    function relaxIsland(chart, options, fixed) {
+        const {nodes,faces,tris}=chart;
+        const {grid,slide}=options;
+        const area=([a,b,c])=>cross(sub(b.uv,a.uv),sub(c.uv,a.uv));
+        const signs=tris.map(area);
+        const valid=()=>tris.every((t,i)=>area(t)/signs[i]>1e-5);
+        check(signs.every(s=>s*signs[0]>0),'Folded or collapsed UVs. Select a clean island or unwrap first.');
+        let surface=0;
+        for(const [a,b,c] of tris) {
+            const u=sub(b.p,a.p), v=sub(c.p,a.p);
+            const square=dot(u,u)*dot(v,v)-dot(u,v)**2;
+            check(square>0,'Remove zero-area triangles before relaxing.');
+            surface+=Math.sqrt(square);
+        }
+        const density=Math.sqrt(signs.reduce((s,t)=>s+Math.abs(t),0)/surface);
+        // A shared variable keeps a whole straight pixel row or column together.
+        const groups=new Set(), springs=[];
+        for(const node of nodes) {
+            const pinned=fixed.get(node.id)?.some(p=>length(sub(node.uv,p))<1e-6);
+            node.vars=node.uv.map((value,axis)=>{
+                const g={value,axis,locked:pinned || (!slide && node.boundary),members:[node]};
+                groups.add(g);
+                return g;
+            });
+        }
+        for(const f of faces) {
+            const ring=f.corners;
+            for(let i=0;i<ring.length;i++) {
+                const a=ring[i], b=ring[(i+1)%ring.length];
+                for(let k=0;k<2;k++) {
+                    const g=a.vars[k], h=b.vars[k];
+                    if(f.border[i] && Math.abs(a.uv[1-k]-b.uv[1-k])>1e-6) {
+                        g.locked=h.locked=true;
+                    }
+                    if(grid && g!==h && Math.abs(g.value-h.value)<1e-6) {
+                        const [keep,drop]=g.members.length>=h.members.length?[g,h]:[h,g];
+                        keep.locked ||= drop.locked;
+                        for(const m of drop.members) { m.vars[k]=keep; keep.members.push(m); }
+                        groups.delete(drop);
+                    }
+                }
+                for(let j=i+1;j<ring.length;j++) {
+                    const c=ring[j];
+                    springs.push({a,b:c,goal:density*length(sub(a.p,c.p))});
+                }
+            }
+        }
+        const free=[...groups].filter(g=>!g.locked);
+        const write=()=>{
+            for(const g of free) for(const m of g.members) m.uv[g.axis]=g.value;
+        };
+        const rms=()=>Math.sqrt(springs.reduce((s,e)=>s+(length(sub(e.a.uv,e.b.uv))-e.goal)**2,0)/springs.length);
+        const initial=rms();
+        for(const g of free) g.start=g.value;
+        for(let iteration=0;iteration<80;iteration++) {
+            for(const g of free) { g.delta=0; g.weight=0; }
+            for(const {a,b,goal} of springs) {
+                const factor=1-goal/Math.max(1e-12,Math.hypot(a.uv[0]-b.uv[0],a.uv[1]-b.uv[1]));
+                for(let k=0;k<2;k++) {
+                    const g=a.vars[k], h=b.vars[k];
+                    if(g===h) continue;
+                    const delta=(b.uv[k]-a.uv[k])*factor;
+                    if(!g.locked) { g.delta+=delta; g.weight++; }
+                    if(!h.locked) { h.delta-=delta; h.weight++; }
+                }
+            }
+            let max=0;
+            for(const g of free) {
+                const diff=.48*g.delta/(g.weight||1);
+                g.value+=diff;
+                max=Math.max(max,Math.abs(diff));
+            }
+            write();
+            if(!valid()) {
+                for(const g of free) g.value-=.48*g.delta/(g.weight||1);
+                write();
+                break;
+            }
+            if(max<1e-6) break;
+        }
+        for(const g of free) g.target=g.value;
+        return strength=>{
+            for(const g of free) g.value=g.smooth=g.start+(g.target-g.start)*strength/100;
+            write();
+            if(!valid() || rms()>initial+1e-7) {
+                for(const g of free) g.value=g.smooth=g.start;
+                write();
+            }
+            let skipped=false;
+            if(grid && strength>0) {
+                const error=rms();
+                for(const g of free) g.value=Math.round(g.value/grid)*grid;
+                write();
+                // Reject snapped layouts that fold or severely compress a thin detail.
+                if(!valid() || tris.some((t,i)=>area(t)/signs[i]<0.1) || rms()>error+grid*.5) {
+                    skipped=true;
+                    for(const g of free) g.value=g.smooth;
+                    write();
+                }
+            }
+            const oriented=signs[0]<0 ? tris : tris.map(t=>[t[0],t[2],t[1]]);
+            checkOverlap(oriented);
+            const moved=nodes.filter(n=>length(sub(n.uv,n.original))>1e-6).length;
+            chart.report={moved,skipped,initial,final:rms()};
+        };
+    }
+
+    layout.prepareRelax=function(mesh,keys,options) {
+        check(keys.length<=4096,'Select up to 4096 faces per relax.');
+        const {scale}=options;
+        const islands=charts(mesh,keys,-1,0,scale);
+        const selected=new Set(keys), fixed=new Map();
+        for(const [key,face] of Object.entries(mesh.faces)) {
+            if(selected.has(key)) continue;
+            for(const id of face.vertices) {
+                if(!fixed.has(id)) fixed.set(id,[]);
+                fixed.get(id).push(face.uv[id].map((x,k)=>x*scale[k]));
+            }
+        }
+        const update=islands.map(chart=>relaxIsland(chart,options,fixed));
+        return strength=>{
+            for(const apply of update) apply(strength);
+            return islands;
+        };
+    };
+
     if(typeof module!=='undefined') module.exports=layout;
     else window.tabletUnwrap=layout;
 })();

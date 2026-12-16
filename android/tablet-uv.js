@@ -57,12 +57,15 @@
         ctx.restore();
     }
 
-    function openUnwrap() {
-        if(Mesh.selected.length!==1) return Blockbench.showQuickMessage('Select one mesh to unwrap.');
+    function openUV(relax) {
+        if(Mesh.selected.length!==1) return Blockbench.showQuickMessage('Select one mesh.');
         const mesh=Mesh.selected[0];
         const selected=mesh.getSelectedFaces().slice();
         const all=Object.keys(mesh.faces).filter(k=>mesh.faces[k].vertices.length>=3);
         const partial=BarItems.selection_mode.value==='face' && selected.length>0;
+        if(relax && !partial && BarItems.selection_mode.value!=='object') {
+            return Blockbench.showQuickMessage('Select faces in Face mode or use Object mode for the entire mesh.');
+        }
         const first=mesh.faces[partial?selected[0]:all[0]];
         if(!first) return Blockbench.showQuickMessage('Select a mesh with faces.');
         const tex=first.getTexture() || null;
@@ -82,9 +85,17 @@
             const {islands,width,height,x,y}=plan;
             const ctx=map.getContext('2d');
             ctx.clearRect(0,0,map.width,map.height);
-            const scale=Math.min(420/w,380/h);
+            let left=0, top=0, right=w, bottom=h;
+            if(relax) {
+                left=top=Infinity; right=bottom=-Infinity;
+                for(const island of islands) for(const v of island.nodes) {
+                    left=Math.min(left,v.original[0]); right=Math.max(right,v.original[0]);
+                    top=Math.min(top,v.original[1]); bottom=Math.max(bottom,v.original[1]);
+                }
+            }
+            const scale=Math.min(420/(right-left),380/(bottom-top));
             ctx.save();
-            ctx.translate((map.width-w*scale)/2,(map.height-h*scale)/2);
+            ctx.translate((map.width-(left+right)*scale)/2,(map.height-(top+bottom)*scale)/2);
             ctx.scale(scale,scale);
             ctx.lineWidth=1.5/scale;
             if(tex?.canvas) {
@@ -95,6 +106,13 @@
             }
             ctx.strokeStyle='#8094aa';
             ctx.strokeRect(0,0,w,h);
+            if(relax && scale>=7) {
+                ctx.strokeStyle='rgba(255,255,255,.19)';
+                ctx.beginPath();
+                for(let i=Math.ceil(left);i<=right;i++) { ctx.moveTo(i,top);ctx.lineTo(i,bottom); }
+                for(let j=Math.ceil(top);j<=bottom;j++) { ctx.moveTo(left,j);ctx.lineTo(right,j); }
+                ctx.stroke();
+            }
             ctx.translate(x,y);
             ctx.strokeStyle='#fff';
             ctx.strokeRect(0,0,width,height);
@@ -105,6 +123,14 @@
                     ctx.fill();ctx.stroke();
                 }
             });
+            if(relax) {
+                ctx.strokeStyle='#ffbd59';
+                ctx.setLineDash([5/scale,4/scale]);
+                for(const chart of islands) for(const f of chart.faces) {
+                    polygon(ctx,f.corners.map(v=>v.original));
+                    ctx.stroke();
+                }
+            }
             ctx.restore();
             showChecker(view,islands,yaw,pitch,width,height);
         }
@@ -126,6 +152,30 @@
                 const keys=form.scope==='selected'?selected:all;
                 if(keys.some(k=>(mesh.faces[k].getTexture()||null)!==tex)) {
                     throw Error('Select faces sharing one texture in Face mode.');
+                }
+                if(relax) {
+                    const options={scale:[w/uvW,h/uvH],slide:form.slide,
+                        grid:{pixel:1,half:.5,smooth:0}[form.grid],strength:form.strength};
+                    const signature=JSON.stringify([form.scope,options.slide,options.grid]);
+                    if(previous?.signature!==signature) {
+                        previous={signature,solve:window.tabletUnwrap.prepareRelax(mesh,keys,options)};
+                    }
+                    const islands=previous.solve(options.strength);
+                    const moved=islands.reduce((count,i)=>count+i.report.moved,0);
+                    const skipped=islands.some(i=>i.report.skipped);
+                    let span=0;
+                    for(const {nodes} of islands) {
+                        const first=nodes[0].uv;
+                        for(const n of nodes) span=Math.max(span,Math.hypot(n.uv[0]-first[0],n.uv[1]-first[1]));
+                    }
+                    plan={islands,x:0,y:0,width:span,height:span,moved};
+                    draw();
+                    message.style.color='';
+                    message.textContent=(moved ? moved+' UV points moved. Dashed gold shows the original.' :
+                        'No change. Try a wider selection or Smooth.')+
+                        '\n'+(skipped?'Snapping skipped on some islands to protect thin details.':
+                        'Drag the checker to rotate. Texture pixels stay in place.');
+                    return;
                 }
                 const [x,y]=form.offset, [width,height]=form.size;
                 if(!(x>=0 && y>=0 && width>0 && height>0 && x+width<=w && y+height<=h)) {
@@ -153,16 +203,23 @@
         }
         const pillar=f=>f.method==='pillar';
         const vector={type:'vector',dimensions:2,min:0,step:1,force_step:true};
-        const dialog=new Dialog('tablet_unwrap_dialog',{
-            title:'Unwrap Mesh',width:550,form_first:true,
+        const title=relax?'Relax UVs':'Unwrap Mesh';
+        const dialog=new Dialog(relax?'tablet_relax_dialog':'tablet_unwrap_dialog',{
+            title,width:550,form_first:true,
             form:{
                 scope:{label:'Faces',type:'select',options:partial?{selected:'Selected faces',all:'Whole mesh'}:{all:'Whole mesh'},value:partial?'selected':'all'},
+                ...(relax ? {
+                    grid:{label:'Alignment',type:'select',options:{pixel:'Pixel art · whole pixels',half:'Pixel art · half pixels',smooth:'Smooth'},value:'pixel'},
+                    strength:{label:'Strength (%)',type:'range',min:0,max:100,step:1,value:100,editable_range_label:true},
+                    slide:{label:'Slide along straight borders',type:'checkbox',value:true}
+                } : {
                 method:{label:'Method',type:'select',options:{pillar:'Pillar · automatic cut and caps',seams:'Marked seams · conformal'},value:Toolbox.selected.id==='seam_tool'?'seams':'pillar'},
                 axis:{label:'Pillar axis',type:'select',options:{y:'Y · upright',x:'X',z:'Z'},value:'y',condition:pillar},
                 turn:{label:'Rotate cut',type:'select',options:{back:'0°',quarter:'90°',half:'180°',last:'270°'},value:'back',condition:pillar},
                 offset:{...vector,label:'Top left (px)',value:[0,0]},
                 size:{...vector,label:'Region size (px)',value:[w,h],min:1},
                 gap:{label:'Padding (px)',type:'number',min:0,step:1,force_step:true,value:1}
+                })
             },
             lines:[pair,message],
             onOpen(){preview(this.getFormResult());},
@@ -170,6 +227,7 @@
             onConfirm(form) {
                 preview(form);
                 if(!plan) return false;
+                if(relax && !plan.moved) return;
                 if (!Mesh.all.includes(mesh)) return false;
                 Undo.initEdit({elements:[mesh],uv_only:true});
                 for(const chart of plan.islands) for(const f of chart.faces) {
@@ -179,7 +237,7 @@
                 }
                 mesh.preview_controller.updateUV(mesh);
                 UVEditor.loadData();
-                Undo.finishEdit('Unwrap mesh');
+                Undo.finishEdit(title);
             }
         });
         dialog.show();
@@ -188,9 +246,16 @@
         const action=new Action('tablet_unwrap',{
             name:'Unwrap Mesh',icon:'map',category:'uv',
             condition:()=>Modes.edit && Mesh.selected.length>0,
-            click:openUnwrap
+            click:()=>openUV(false)
         });
         MenuBar.addAction(action,'mesh.0');
         MenuBar.addAction(action,'uv.0');
+        const relax=new Action('tablet_relax',{
+            name:'Relax UVs',icon:'grid_on',category:'uv',
+            condition:()=>Modes.edit && Mesh.selected.length>0,
+            click:()=>openUV(true)
+        });
+        MenuBar.addAction(relax,'mesh.0');
+        MenuBar.addAction(relax,'uv.0');
     },{once:true});
 })();
