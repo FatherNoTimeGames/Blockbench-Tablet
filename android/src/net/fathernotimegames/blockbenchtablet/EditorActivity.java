@@ -14,6 +14,7 @@ import android.database.Cursor;
 import android.provider.OpenableColumns;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
@@ -464,7 +465,16 @@ public final class EditorActivity extends Activity {
             if (stream == null) {
                 throw new IOException("Document provider returned no output stream");
             }
-            stream.write(content.getBytes(StandardCharsets.UTF_8));
+            if (name.toLowerCase(Locale.ROOT).endsWith(".glb")) {
+                // Decode aligned groups of four characters to limit temporary memory.
+                final int chunk = 64 * 1024;
+                for (int offset = 0; offset < content.length(); offset += chunk) {
+                    String part = content.substring(offset, Math.min(offset + chunk, content.length()));
+                    stream.write(Base64.decode(part, Base64.NO_WRAP));
+                }
+            } else {
+                stream.write(content.getBytes(StandardCharsets.UTF_8));
+            }
             stream.flush();
         } catch (IOException | RuntimeException error) {
             Log.e("BlockbenchTablet", "Could not save project", error);
@@ -472,7 +482,9 @@ public final class EditorActivity extends Activity {
             return;
         }
         runOnUiThread(() -> {
-            rememberDocument(destination, name, flags);
+            if (name.toLowerCase(Locale.ROOT).endsWith(".bbmodel")) {
+                rememberDocument(destination, name, flags);
+            }
             completeWrite(true);
         });
     }
@@ -585,7 +597,7 @@ public final class EditorActivity extends Activity {
     private void completeWrite(boolean saved) {
         pendingProject = null;
         if (!isDestroyed()) {
-            finishSave(saved, saved ? null : "Could not write the project file.");
+            finishSave(saved, saved ? null : "Could not write the file.");
         }
     }
 

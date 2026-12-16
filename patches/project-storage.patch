@@ -4,11 +4,12 @@ index bd6fb11..a23631c 100644
 +++ b/js/file_system.ts
 @@ -352,0 +353 @@ export namespace Filesystem {
 +	let tabletSavePending = false;
-@@ -376,0 +378,20 @@ export namespace Filesystem {
+@@ -376,0 +378,35 @@ export namespace Filesystem {
 +			const storage = (window as typeof window & {
 +				TabletProjectStorage?: { saveProject(name: string, content: string): void };
 +			}).TabletProjectStorage;
-+			if (storage && file_name.toLowerCase().endsWith('.bbmodel') && typeof options.content === 'string') {
++			const binaryModel = /\.glb$/i.test(file_name);
++			if (storage && (binaryModel || /\.(gltf|bbmodel)$/i.test(file_name) && typeof options.content === 'string')) {
 +				if (tabletSavePending) return;
 +				tabletSavePending = true;
 +				const onSaved = (event: Event) => {
@@ -16,12 +17,26 @@ index bd6fb11..a23631c 100644
 +					if ((event as CustomEvent<boolean>).detail) callback?.(file_name);
 +				};
 +				window.addEventListener('tablet-project-save', onSaved, {once: true});
-+				try {
-+					storage.saveProject(file_name, options.content);
-+				} catch (error) {
++				const send = async () => {
++					if (!binaryModel) {
++						storage.saveProject(file_name, options.content as string);
++						return;
++					}
++					// WebView's string bridge must never interpret GLB bytes as UTF-8.
++					const blob = new Blob([options.content as BlobPart]);
++					const encoded = await new Promise<string>((resolve, reject) => {
++						const reader = new FileReader();
++						reader.onerror = reader.onabort = () => reject(reader.error);
++						reader.onload = () => resolve((reader.result as string).split(',')[1]);
++						reader.readAsDataURL(blob);
++					});
++					storage.saveProject(file_name, encoded);
++				};
++				send().catch(error => {
 +					window.removeEventListener('tablet-project-save', onSaved);
 +					tabletSavePending = false;
-+					throw error;
-+				}
++					console.error(error);
++					Blockbench.showQuickMessage('Could not prepare the export.');
++				});
 +				return;
 +			}

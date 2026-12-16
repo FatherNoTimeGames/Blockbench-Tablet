@@ -1,6 +1,6 @@
 # Android prototype
 
-The APK wraps Blockbench v5.2.4 at [the pinned upstream revision](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e). The wrapper serves bundled editor assets from a local WebView origin. Blockbench's normal Open Model action uses Android's document picker. The [tablet file integration](../patches/tablet-files.patch) routes project saves through the [editor bridge](../android/tablet-files.js) and [Android document provider](../android/src/net/fathernotimegames/blockbenchtablet/EditorActivity.java). The [original storage patch](../patches/project-storage.patch) still handles other text .bbmodel exports.
+The APK wraps Blockbench v5.2.4 at [the pinned upstream revision](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e). The wrapper serves bundled editor assets from a local WebView origin. Blockbench's normal Open Model action uses Android's document picker. The [tablet file integration](../patches/tablet-files.patch) routes project saves through the [editor bridge](../android/tablet-files.js) and [Android document provider](../android/src/net/fathernotimegames/blockbenchtablet/EditorActivity.java). The [export patch](../patches/project-storage.patch) handles glTF, GLB and additional .bbmodel exports.
 
 ## Project saves
 
@@ -26,7 +26,11 @@ The pinned upstream source, the patch, the Android wrapper, and the build script
 4. Edit the cube and cancel Overwrite. Verify that the document is unchanged. Retry, confirm, and check that there is only one file. Save As to another folder under the same name. Confirm that further saves target the new file.
 5. Make another edit, leave the editor active for five minutes, and open the start page. Check that the autosave includes the edit, the manual file does not, and recovery still works after an interrupted session.
 
-The prototype focuses on .bbmodel projects. Other exports still use Blockbench's web download path. Input and layout work are tracked in the [roadmap](ROADMAP.md).
+6. Use File → Export → glTF. Confirm ASCII and Binary separately. Check the proposed extensions, cancel and retry, then open each saved model in a compatible viewer. Check that Recent Projects still lists only projects.
+
+## Model exports
+
+**Confirmed** — Confirm in the glTF options opens Android's Create Document picker for each .gltf or .glb export. The WebView cannot save these through the upstream browser download path. The editor passes JSON as text and base64-encodes binary GLB for the string bridge. Android decodes aligned chunks and signals success after closing the stream. Export leaves the project destination and recents unchanged. Other non-project exports still use Blockbench's web download path. Input and layout work are tracked in the [roadmap](ROADMAP.md).
 
 ## Recent projects
 
