@@ -108,6 +108,19 @@
             }
             result.push({faces:group,nodes:[...nodes],tris});
         }
+        if(pixel) {
+            // Keep mesh adjacency across UV cuts for placement, even on a
+            // single welded mesh. Only selected faces occur in this graph.
+            const owner=new Map();
+            for(const chart of result) {
+                chart.neighbors=new Set();
+                for(const f of chart.faces) owner.set(f,chart);
+            }
+            for(const pair of edges.values()) if(pair.length===2) {
+                const [a,b]=pair.map(e=>owner.get(e.f));
+                if(a!==b) { a.neighbors.add(b); b.neighbors.add(a); }
+            }
+        }
         return result;
     }
 
@@ -242,6 +255,56 @@
         return [y*w-z*v,z*u-x*w,x*v-y*u];
     }
 
+    // At a regular quad vertex the two edges with no common face
+    // continue an edge loop. Stop at poles, boundaries and triangle fans.
+    function splitTransitions(edges,cuts) {
+        const incident=new Map(), links=new Map();
+        for(const pair of edges.values()) {
+            links.set(pair,[]);
+            for(const {id} of [pair[0].c,pair[0].next]) {
+                if(!incident.has(id)) incident.set(id,[]);
+                incident.get(id).push(pair);
+            }
+        }
+        for(const star of incident.values()) {
+            if(star.length!==4 || star.some(p=>p.length!==2 || p.some(e=>e.f.corners.length!==4))) continue;
+            for(const edge of star) {
+                const opposite=star.find(p=>!p.some(a=>edge.some(b=>a.f===b.f)));
+                if(!opposite) continue;
+                const sides=star.filter(p=>p!==edge && p!==opposite);
+                links.get(edge).push({opposite,transition:cuts.has(sides[0])!==cuts.has(sides[1])});
+            }
+        }
+        const visited=new Set();
+        for(const start of links.keys()) {
+            if(visited.has(start)) continue;
+            const loop=[start];
+            visited.add(start);
+            let closed=true, transition=false, sharpest=1, shallowest=-1;
+            for(const edge of loop) {
+                const next=links.get(edge);
+                if(next.length!==2 || edge.mark==='join') closed=false;
+                if(edge.length===2) {
+                    const cosine=dot(edge[0].f.normal,edge[1].f.normal);
+                    sharpest=Math.min(sharpest,cosine);
+                    shallowest=Math.max(shallowest,cosine);
+                }
+                for(const {opposite,transition:change} of next) {
+                    transition ||= change;
+                    if(visited.has(opposite)) continue;
+                    visited.add(opposite);
+                    loop.push(opposite);
+                }
+            }
+            // Complete partial bevel cuts. At a change in the side seams,
+            // require a real bend (>10 degrees) to avoid splitting flat rows.
+            const bevel=shallowest<Math.cos(35*Math.PI/180) || loop.some(e=>cuts.has(e));
+            if(closed && loop.length>=3 && (bevel || (transition && sharpest<Math.cos(Math.PI/18)))) {
+                for(const edge of loop) cuts.add(edge);
+            }
+        }
+    }
+
     // Lay neighboring quads on integer cells. A conflicting cell assignment
     // identifies the edge that closes a loop, e.g. the back of a bevel ring.
     function pixelCuts(mesh, faces, edges) {
@@ -256,12 +319,22 @@
             if(pair.length!==2) continue;
             const [a,b]=pair;
             const mark=mesh.getSeam([a.c.id,a.next.id]);
+            pair.mark=mark;
             if(mark==='divide') continue;
             const cosine=dot(a.f.normal,b.f.normal);
             const mismatch=a.f.corners.length!==b.f.corners.length;
-            if(mark!=='join' && (cosine<0.65 || (mismatch && cosine<0.99999))) {
+            // Allow slightly wider bends along quad bands than on triangle fans.
+            const threshold=mismatch ? 0.99999 : a.f.corners.length===4 ? 0.60 : 0.65;
+            if(mark!=='join' && cosine<threshold) {
                 cuts.add(pair);
-            } else if(!mismatch && a.f.corners.length===4) {
+            }
+        }
+        splitTransitions(edges,cuts);
+        for(const pair of edges.values()) {
+            const mark=pair.mark;
+            if(pair.length!==2 || cuts.has(pair) || mark==='divide') continue;
+            const [a,b]=pair;
+            if(a.f.corners.length===4 && b.f.corners.length===4) {
                 a.f.links.push({from:a,to:b,pair,mark});
                 b.f.links.push({from:b,to:a,pair,mark});
             }
@@ -374,23 +447,58 @@
             c=>c.size[0]*c.size[1],
             c=>Math.min(...c.size)
         ];
+        // Visit connected pieces together, largest first. Within each piece
+        // prefer direct neighbors of already placed islands.
+        const largest=islands.slice().sort((a,b)=>orders[0](b)-orders[0](a));
+        const grouped=[];
+        let part=0;
+        for(const seed of largest) {
+            if(seed.part!==undefined) continue;
+            const queue=[seed];
+            seed.part=part;
+            for(const chart of queue) {
+                grouped.push(chart);
+                const neighbors=[...chart.neighbors].sort((a,b)=>orders[0](b)-orders[0](a));
+                for(const c of neighbors) if(c.part===undefined) {
+                    c.part=part;
+                    queue.push(c);
+                }
+            }
+            part++;
+        }
         let best;
-        function fit(sorted,scale) {
+        function fit(sorted,scale,cluster=false) {
+            const centers=cluster && new Map();
             let free=[{x:0,y:0,w:w+gap,h:h+gap}];
             const placements=[];
             for(const chart of sorted) {
                 const [a,b]=chart.size.map((n,k)=>Math.max(chart.minimum[k],Math.round(n*scale)));
                 let choice;
+                let cx=0,cy=0,count=0;
+                if(cluster) for(const neighbor of chart.neighbors) {
+                    const p=centers.get(neighbor);
+                    if(p) { cx+=p.cx; cy+=p.cy; count++; }
+                }
+                if(count) { cx/=count; cy/=count; }
                 for(const space of free) for(const rotate of [false,true]) {
                     const rw=(rotate?b:a)+gap, rh=(rotate?a:b)+gap;
                     const dx=space.w-rw, dy=space.h-rh;
                     if(dx<0 || dy<0) continue;
-                    const score=Math.min(dx,dy)*(width+height+1)+Math.max(dx,dy);
-                    if(!choice || score<choice.score) choice={x:space.x,y:space.y,rw,rh,rotate,score};
+                    let x=space.x,y=space.y;
+                    let score=Math.min(dx,dy)+Math.max(dx,dy)/(width+height+1);
+                    if(cluster && count) {
+                        // Pick the closest corner without splitting free space down the middle.
+                        if(cx>x+space.w/2) x+=dx;
+                        if(cy>y+space.h/2) y+=dy;
+                        score+=0.7*(Math.abs(x+rw/2-cx)+Math.abs(y+rh/2-cy));
+                    }
+                    if(!choice || score<choice.score) choice={x,y,rw,rh,rotate,score};
                 }
                 if(!choice) return;
                 const {x,y,rw,rh,rotate}=choice;
-                placements.push({chart,a,b,rotate,x:x+gap,y:y+gap});
+                const placement={chart,a,b,rotate,x:x+gap,y:y+gap,cx:x+rw/2,cy:y+rh/2};
+                placements.push(placement);
+                if(cluster) centers.set(chart,placement);
                 const next=[];
                 for(const r of free) {
                     const right=r.x+r.w, bottom=r.y+r.h;
@@ -407,7 +515,19 @@
                     s.x<=r.x && s.y<=r.y && s.x+s.w>=r.x+r.w && s.y+s.h>=r.y+r.h &&
                     (j<i || s.w>r.w || s.h>r.h)));
             }
-            return placements;
+            return {placements,scale};
+        }
+        function separation({placements,scale}) {
+            const placed=new Map();
+            let distance=0;
+            for(const p of placements) {
+                for(const neighbor of p.chart.neighbors) {
+                    const q=placed.get(neighbor);
+                    if(q) distance+=Math.abs(p.cx-q.cx)+Math.abs(p.cy-q.cy);
+                }
+                placed.set(p.chart,p);
+            }
+            return distance/scale;
         }
         // Round packing dimensions first and test multiple sort orders. For
         // large selections use coarser searches to keep the preview responsive.
@@ -416,27 +536,59 @@
             let lo=0,hi=2*Math.sqrt(w*h/area);
             for(let i=0;i<20;i++) {
                 const scale=(lo+hi)/2;
-                const placements=fit(sorted,scale);
-                if(placements) {
+                const packed=fit(sorted,scale);
+                if(packed) {
                     lo=scale;
-                    if(!best || scale>best.scale) best={scale,placements};
+                    if(!best || scale>best.scale) best=packed;
                 } else hi=scale;
             }
         }
         check(best,'Increase the region size or decrease padding.');
-        for(const {chart,a,b,rotate,x,y} of best.placements) {
-            const columns=chart.grid && snapLines(chart,0,a);
-            const rows=chart.grid && snapLines(chart,1,b);
-            for(const v of chart.nodes) {
-                const u=chart.grid ? columns.get(v.uv[0]) : Math.round(v.uv[0]*a/chart.size[0]);
-                const t=chart.grid ? rows.get(v.uv[1]) : Math.round(v.uv[1]*b/chart.size[1]);
-                v.uv=rotate ? [x+b-t,y+u] : [x+u,y+t];
+        // Limit the cost in density. Keep the dense layout when grouping
+        // would waste atlas space or put linked faces farther apart.
+        const dense=best;
+        let distance=separation(dense);
+        if(distance>0) {
+            for(const sorted of [grouped,largest]) {
+                for(const ratio of [1,0.98,0.96]) {
+                    const packed=fit(sorted,dense.scale*ratio,true);
+                    if(!packed) continue;
+                    const candidate=separation(packed);
+                    if(candidate<distance) {
+                        best=packed;
+                        distance=candidate;
+                    }
+                    break;
+                }
             }
-            for(const tri of chart.tris) {
-                const [i,j,k]=tri.map(v=>v.uv);
-                check(cross(sub(j,i),sub(k,i))<0,'Pixel snapping would collapse a face. Enlarge the region or unwrap fewer faces.');
+        }
+        function apply({placements}) {
+            for(const {chart,a,b,rotate,x,y} of placements) {
+                const columns=chart.grid && snapLines(chart,0,a);
+                const rows=chart.grid && snapLines(chart,1,b);
+                for(const v of chart.nodes) {
+                    const u=chart.grid ? columns.get(v.uv[0]) : Math.round(v.uv[0]*a/chart.size[0]);
+                    const t=chart.grid ? rows.get(v.uv[1]) : Math.round(v.uv[1]*b/chart.size[1]);
+                    v.uv=rotate ? [x+b-t,y+u] : [x+u,y+t];
+                }
+                for(const tri of chart.tris) {
+                    const [i,j,k]=tri.map(v=>v.uv);
+                    check(cross(sub(j,i),sub(k,i))<0,'Pixel snapping would collapse a face. Enlarge the region or unwrap fewer faces.');
+                }
+                checkOverlap(chart.tris);
             }
-            checkOverlap(chart.tris);
+        }
+        if(best.scale===dense.scale) {
+            apply(best);
+        } else {
+            // Smaller rounded caps can lose a triangle. Retry at full scale
+            // from the unmodified chart coordinates if that happens.
+            const original=islands.flatMap(c=>c.nodes.map(v=>[v,v.uv]));
+            try { apply(best); }
+            catch {
+                for(const [v,uv] of original) v.uv=uv;
+                apply(dense);
+            }
         }
         return islands;
     }

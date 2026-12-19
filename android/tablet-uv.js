@@ -116,8 +116,12 @@
             ctx.translate(x,y);
             ctx.strokeStyle='#fff';
             ctx.strokeRect(0,0,width,height);
+            // Shared hues help identify parts even when the packer had to
+            // leave a gap. Keep individual hues on a single connected mesh.
+            const parts=islands.some(chart=>chart.part>0);
             islands.forEach((chart,i)=>{
-                ctx.fillStyle='hsla('+((185+i*107)%360)+',76%,56%,0.54)';
+                const hue=185+(parts?chart.part:i)*107;
+                ctx.fillStyle='hsla('+(hue%360)+',76%,56%,0.54)';
                 for(const f of chart.faces) {
                     polygon(ctx,f.corners.map(v=>v.uv));
                     ctx.fill();ctx.stroke();

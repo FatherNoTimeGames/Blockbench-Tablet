@@ -148,3 +148,80 @@ assert(Math.max(...bands.flatMap(c=>c.nodes.flatMap(n=>n.uv)))>245);
 assert.throws(()=>solve(bumper,{...smart,width:8,height:8}),/padding|collapse/);
 verifyPixels(solve(bevel,smart),smart);
 console.log('Packed pixel strips, circular caps, gutters and tiny-region checks passed');
+
+// A chamfered breastplate. Only part of the top rim exceeds the sharp
+// angle threshold. Previously that left a folding chart on this shape.
+function armor(levels) {
+    const mesh=pillar(8,levels,false);
+    const ring=[[-.55,1],[.55,1],[1,.55],[1,-.55],[.55,-1],[-.55,-1],[-1,-.55],[-1,.55]];
+    levels.forEach(([y,w,d],j)=>ring.forEach(([x,z],i)=>{
+        mesh.vertices[j+'_'+i]=[x*w/2,y,z*d/2];
+    }));
+    return mesh;
+}
+const chest=armor([[-2.45,4.15,3.2],[-1.42,5.9,4.1],[.95,7.25,4.65],[1.95,5.4,3.4]]);
+const spine=armor([[-1.4,3.3,2.75],[-.5,3,2.6],[-.16,3.3,2.8],[.24,3.3,2.8],[1.65,4,3.2]]);
+for(const mesh of [chest,spine]) {
+    const before=JSON.stringify(mesh);
+    for(const size of [128,256,512]) {
+        const opts={...smart,width:size,height:size,gap:1};
+        const charts=solve(mesh,opts);
+        verifyPixels(charts,opts);
+        assert.equal(charts.flatMap(c=>c.faces).length,Object.keys(mesh.faces).length);
+        for(const c of charts) {
+            assert(c.grid);
+            assert.equal(c.faces.length,c.minimum[0]*c.minimum[1]);
+        }
+    }
+    assert.equal(JSON.stringify(mesh),before);
+    assert.equal(mesh.cuts.size,0);
+}
+// A uniform gentle slope stays continuous. A pronounced flare splits unless
+// the user explicitly joins it. Divide still opens a straight band.
+const flare=pillar(12,[[0,2],[1,2.8],[3,2.8]],false);
+assert.equal(solve(flare,smart).length,2);
+flare.getSeam=ids=>ids.every(k=>k.startsWith('1_'))?'join':null;
+assert.equal(solve(flare,smart).length,1);
+const shaft=pillar(12,[[0,2],[1,2.1],[3,2.1]],false);
+assert.equal(solve(shaft,smart).length,1);
+for(let i=0;i<12;i++) shaft.cuts.add(['1_'+i,'1_'+((i+1)%12)].sort().join(':'));
+assert.equal(solve(shaft,smart).length,2);
+
+// Several disconnected parts in one mesh. The caps belong with their
+// own band, even though all the bands are longer than any of the caps.
+const assembly={faces:{},vertices:{},getSeam:()=>null};
+for(let i=0;i<8;i++) {
+    const p=pillar(10,[[0,1],[2+i/8,1]]);
+    for(const [k,[x,y,z]] of Object.entries(p.vertices)) assembly.vertices[i+':'+k]=[x+4*i,y,z];
+    for(const [k,face] of Object.entries(p.faces)) {
+        const vertices=face.vertices.map(id=>i+':'+id);
+        assembly.faces[i+':'+k]={vertices,getSortedVertices:()=>vertices};
+    }
+}
+const grouped=solve(assembly,smart);
+verifyPixels(grouped,smart);
+const parts=new Map();
+for(const c of grouped) {
+    const part=c.faces[0].key.split(':')[0];
+    if(!parts.has(part)) parts.set(part,[]);
+    parts.get(part).push(c);
+}
+const center=c=>[0,1].map(i=>{
+    const x=c.nodes.map(v=>v.uv[i]);
+    return (Math.min(...x)+Math.max(...x))/2;
+});
+let distance=0;
+for(const list of parts.values()) {
+    assert.equal(list.length,3);
+    assert.equal(new Set(list.map(c=>c.part)).size,1);
+    const band=list.find(c=>c.grid);
+    const [x,y]=center(band);
+    for(const cap of list.filter(c=>c!==band)) {
+        const [u,v]=center(cap);
+        distance+=Math.hypot(x-u,y-v);
+    }
+}
+assert.equal(new Set(grouped.map(c=>c.part)).size,8);
+// The ungrouped size order averages over 150 px on this fixture.
+assert(distance/16 < 140);
+console.log('Automatic armor seams, manual overrides and island grouping passed');
