@@ -16,6 +16,7 @@ const fingers = new Map();
 const lastPenPoint = new WeakMap();
 let lastElement;
 let orbit;
+let areaPointer;
 let transformPointer;
 let uvPen;
 let picking;
@@ -103,6 +104,14 @@ function handlePointer(event) {
     const down = event.type === 'pointerdown';
     const move = event.type === 'pointermove';
     const id = event.pointerId;
+    if (areaPointer) {
+        if (areaPointer.pointerId === id) {
+            if (!move) areaPointer = null;
+            return; // The preview's document listeners handle this pointer.
+        }
+        if (target) consume(event);
+        return;
+    }
     // UV handles still listen to mouse or legacy touch drags. Forward the pen
     // once while keeping finger navigation and pressure-based painting separate.
     if (down && event.pointerType === 'pen' && event.button === 0 &&
@@ -152,6 +161,10 @@ function handlePointer(event) {
     if (down && target && event.button === 0 && (!touch || (!pen && !fingers.size))) {
         const preview = previewFor(target);
         if (preview) {
+            if (Modes.edit && !touch && window.tabletMergePick?.(preview,event)) {
+                consume(event);
+                return;
+            }
             if (event.pointerType === 'pen' || touch) {
                 Preview.selected = preview;
                 preview.occupyTransformer();
@@ -170,6 +183,15 @@ function handlePointer(event) {
             }
             const hit = !touch && preview.raycast(event);
             if (hit?.element) lastElement = hit.element;
+            if (!hit && Modes.edit && Toolbox.selected.selectElements !== false &&
+                (event.ctrlKey || Pressing.overrides.ctrl)) {
+                consume(event);
+                Preview.selected = preview;
+                if (event.isTrusted) target.setPointerCapture(id);
+                areaPointer = event;
+                preview.startSelRect(event);
+                return;
+            }
             if (!hit && event.pointerType === 'pen' && (Modes.edit || Modes.paint)
                 && preview.controls.enableRotate && !event.shiftKey && !Pressing.overrides.shift) {
                 orbit = {preview, x:event.clientX, y:event.clientY};
@@ -251,7 +273,7 @@ window.addEventListener('contextmenu', event => {
 }, true);
 window.addEventListener('blur', () => {
     fingers.clear();
-    const active = transformPointer || pen;
+    const active = areaPointer || transformPointer || pen;
     if (active) {
         active.target.dispatchEvent(new PointerEvent('pointercancel', {
             bubbles: true, pointerType: active.pointerType, pointerId: active.pointerId

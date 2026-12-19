@@ -16,7 +16,7 @@
         return {low, size:sub(high,low)};
     }
 
-    function charts(mesh, keys, axis, back, scale) {
+    function charts(mesh, keys, axis, back, scale, pixel=false) {
         const edges = new Map(), faces = [];
         const points = keys.flatMap(k => mesh.faces[k].vertices.map(v => mesh.vertices[v]));
         check(points.length, 'Select mesh faces to unwrap.');
@@ -66,6 +66,7 @@
             });
         }
         check(faces.length,'Select faces with at least three vertices.');
+        const cuts=pixel && pixelCuts(mesh,faces,edges);
         for (const pair of edges.values()) {
             check(pair.length<=2,'An edge has more than two faces. Split it before unwrapping.');
             const [u,v] = pair;
@@ -74,7 +75,7 @@
             const mark = mesh.getSeam([u.c.id,u.next.id]);
             const split=scale && v && (length(sub(u.c.uv,v.next.uv))>1e-7 ||
                 length(sub(u.next.uv,v.c.uv))>1e-7);
-            if (!v || split || mark==='divide' || (autoCut && mark!=='join')) {
+            if (!v || split || (cuts && cuts.has(pair)) || mark==='divide' || (autoCut && mark!=='join')) {
                 for (const e of pair) {
                     e.c.boundary = e.next.boundary = true;
                     e.f.border[e.i]=true;
@@ -221,8 +222,233 @@
         }
     }
 
-    function layout(mesh,keys,{axis=-1,back=0,width,height,gap=1}) {
+    function gridMarks(faces,nodes,k) {
+        const cells=nodes.map(v=>v.cell[k]), min=Math.min(...cells), count=Math.max(...cells)-min;
+        const weights=Array.from({length:count},()=>[0,0]);
+        for(const f of faces) f.corners.forEach((v,i)=>{
+            const w=f.corners[(i+1)%4];
+            if(v.cell[k]===w.cell[k]) return;
+            const slot=weights[Math.min(v.cell[k],w.cell[k])-min];
+            slot[0]+=Math.hypot(...sub(v.p,w.p)); slot[1]++;
+        });
+        const lengths=weights.map(([sum,n])=>sum/n);
+        const marks=new Map([[min,0]]);
+        lengths.forEach((l,i)=>marks.set(min+i+1,marks.get(min+i)+l));
+        return marks;
+    }
+
+    function triangleNormal([a,b,c]) {
+        const [x,y,z]=sub(b.p,a.p), [u,v,w]=sub(c.p,a.p);
+        return [y*w-z*v,z*u-x*w,x*v-y*u];
+    }
+
+    // Lay neighboring quads on integer cells. A conflicting cell assignment
+    // identifies the edge that closes a loop, e.g. the back of a bevel ring.
+    function pixelCuts(mesh, faces, edges) {
+        const cuts=new Set();
+        for(const f of faces) {
+            const n=triangleNormal(f.corners);
+            check(length(n)>1e-10,'Remove zero-area faces before unwrapping.');
+            f.normal=n.map(x=>x/length(n));
+            f.links=[];
+        }
+        for(const pair of edges.values()) {
+            if(pair.length!==2) continue;
+            const [a,b]=pair;
+            const mark=mesh.getSeam([a.c.id,a.next.id]);
+            if(mark==='divide') continue;
+            const cosine=dot(a.f.normal,b.f.normal);
+            const mismatch=a.f.corners.length!==b.f.corners.length;
+            if(mark!=='join' && (cosine<0.65 || (mismatch && cosine<0.99999))) {
+                cuts.add(pair);
+            } else if(!mismatch && a.f.corners.length===4) {
+                a.f.links.push({from:a,to:b,pair,mark});
+                b.f.links.push({from:b,to:a,pair,mark});
+            }
+        }
+        for(const seed of faces) {
+            if(seed.cells || seed.corners.length!==4) continue;
+            seed.cells=[[0,0],[1,0],[1,1],[0,1]];
+            const queue=[seed];
+            for(const f of queue) for(const {from,to,pair,mark} of f.links) {
+                const start=f.cells[(from.i+1)%4], end=f.cells[from.i];
+                if(to.f.cells) {
+                    const matches=(i,p)=>!sub(to.f.cells[i%4],p).some(Boolean);
+                    if(!matches(to.i,start) || !matches(to.i+1,end)) {
+                        check(mark!=='join','A Join closes this grid. Mark a Divide edge along the strip.');
+                        cuts.add(pair);
+                    }
+                    continue;
+                }
+                const [dx,dy]=sub(end,start);
+                const shift=([x,y])=>[x-dy,y+dx];
+                to.f.cells=[];
+                [start,end,shift(end),shift(start)].forEach((p,i)=>to.f.cells[(to.i+i)%4]=p);
+                queue.push(to.f);
+            }
+        }
+        return cuts;
+    }
+
+    // Average actual edge lengths in each row/column, then normalize surface
+    // area so a tapered band and a flat cap use the same texel density.
+    function pixelChart(chart) {
+        const {faces,nodes,tris}=chart;
+        if(faces.some(f=>!f.cells)) return orientOutline(chart);
+        for(const face of faces) face.corners.forEach((v,i)=>v.cell=face.cells[i]);
+        if(new Set(nodes.map(v=>v.cell.join(','))).size!==nodes.length) return orientOutline(chart);
+        for(const v of nodes) v.uv=[0,0];
+        for(const k of [0,1]) {
+            const marks=gridMarks(faces,nodes,k);
+            for(const v of nodes) v.uv[k]=marks.get(v.cell[k]);
+        }
+        let surface=0, flat=0;
+        for(const tri of tris) {
+            const [a,b,c]=tri.map(v=>v.uv);
+            surface+=length(triangleNormal(tri));
+            flat+=cross(sub(b,a),sub(c,a));
+        }
+        check(flat>0 && surface>0,'Remove collapsed grid faces before unwrapping.');
+        const ratio=Math.sqrt(surface/flat);
+        for(const v of nodes) v.uv=[v.uv[0]*ratio,-v.uv[1]*ratio];
+        const {low,size}=bounds(nodes.map(v=>v.uv));
+        for(const v of nodes) v.uv=sub(v.uv,low);
+        chart.size=size;
+        chart.grid=true;
+    }
+
+    // Align a compact outline with the atlas axes. Limit the orientation search
+    // on dense irregular islands to keep preview edits interactive.
+    function orientOutline(chart) {
+        flatten(chart,-1);
+        const edges=[];
+        for(const face of chart.faces) {
+            face.corners.forEach((v,i)=>{
+                if(face.border[i]) edges.push(sub(face.corners[(i+1)%face.corners.length].uv,v.uv));
+            });
+        }
+        let area=chart.size[0]*chart.size[1];
+        let best;
+        const points=chart.nodes.map(v=>v.uv);
+        for(let i=0;i<edges.length;i+=Math.ceil(edges.length/48)) {
+            const edge=edges[i], d=length(edge);
+            if(!d) continue;
+            const rotated=points.map(p=>[dot(edge,p)/d,cross(edge,p)/d]);
+            const {low,size}=bounds(rotated);
+            if(size[0]*size[1]<area*(1-1e-8)) {
+                best={rotated,low,size};
+                area=size[0]*size[1];
+            }
+        }
+        if(best) {
+            chart.nodes.forEach((v,i)=>v.uv=sub(best.rotated[i],best.low));
+            chart.size=best.size;
+        }
+    }
+
+    // Keep distinct grid lines at least one pixel apart where space permits.
+    function snapLines(chart,k,extent) {
+        const lines=[...new Set(chart.nodes.map(v=>v.uv[k]))].sort((a,b)=>a-b);
+        check(extent>=lines.length-1,'Pixel snapping would collapse a row. Enlarge the region or unwrap fewer faces.');
+        let previous=-1;
+        const result=new Map();
+        lines.forEach((x,i)=>{
+            const ideal=Math.round(x*extent/chart.size[k]);
+            previous=Math.min(extent-(lines.length-1-i),Math.max(previous+1,ideal));
+            result.set(x,previous);
+        });
+        return result;
+    }
+
+    // Maximal free rectangles. Subtract a placement from every intersecting
+    // space, then drop contained spaces. Reserve padding on the trailing edges.
+    function packPixels(islands,width,height,gap) {
+        const w=width-2*gap, h=height-2*gap;
+        check(w>0 && h>0,'Leave room for islands inside the padding.');
+        for(const c of islands) {
+            c.minimum=[0,1].map(k=>c.grid ? new Set(c.nodes.map(v=>v.cell[k])).size-1 : 1);
+        }
+        const area=islands.reduce((s,c)=>s+c.size[0]*c.size[1],0);
+        const orders=[
+            c=>Math.max(...c.size),
+            c=>c.size[0]*c.size[1],
+            c=>Math.min(...c.size)
+        ];
+        let best;
+        function fit(sorted,scale) {
+            let free=[{x:0,y:0,w:w+gap,h:h+gap}];
+            const placements=[];
+            for(const chart of sorted) {
+                const [a,b]=chart.size.map((n,k)=>Math.max(chart.minimum[k],Math.round(n*scale)));
+                let choice;
+                for(const space of free) for(const rotate of [false,true]) {
+                    const rw=(rotate?b:a)+gap, rh=(rotate?a:b)+gap;
+                    const dx=space.w-rw, dy=space.h-rh;
+                    if(dx<0 || dy<0) continue;
+                    const score=Math.min(dx,dy)*(width+height+1)+Math.max(dx,dy);
+                    if(!choice || score<choice.score) choice={x:space.x,y:space.y,rw,rh,rotate,score};
+                }
+                if(!choice) return;
+                const {x,y,rw,rh,rotate}=choice;
+                placements.push({chart,a,b,rotate,x:x+gap,y:y+gap});
+                const next=[];
+                for(const r of free) {
+                    const right=r.x+r.w, bottom=r.y+r.h;
+                    if(right<=x || bottom<=y || r.x>=x+rw || r.y>=y+rh) {
+                        next.push(r);
+                        continue;
+                    }
+                    if(r.x<x) next.push({...r,w:x-r.x});
+                    if(r.y<y) next.push({...r,h:y-r.y});
+                    if(right>x+rw) next.push({...r,x:x+rw,w:right-x-rw});
+                    if(bottom>y+rh) next.push({...r,y:y+rh,h:bottom-y-rh});
+                }
+                free=next.filter((r,i)=>!next.some((s,j)=>i!==j &&
+                    s.x<=r.x && s.y<=r.y && s.x+s.w>=r.x+r.w && s.y+s.h>=r.y+r.h &&
+                    (j<i || s.w>r.w || s.h>r.h)));
+            }
+            return placements;
+        }
+        // Round packing dimensions first and test multiple sort orders. For
+        // large selections use coarser searches to keep the preview responsive.
+        for(const score of orders.slice(0,islands.length>200 ? 1 : 3)) {
+            const sorted=islands.slice().sort((a,b)=>score(b)-score(a));
+            let lo=0,hi=2*Math.sqrt(w*h/area);
+            for(let i=0;i<20;i++) {
+                const scale=(lo+hi)/2;
+                const placements=fit(sorted,scale);
+                if(placements) {
+                    lo=scale;
+                    if(!best || scale>best.scale) best={scale,placements};
+                } else hi=scale;
+            }
+        }
+        check(best,'Increase the region size or decrease padding.');
+        for(const {chart,a,b,rotate,x,y} of best.placements) {
+            const columns=chart.grid && snapLines(chart,0,a);
+            const rows=chart.grid && snapLines(chart,1,b);
+            for(const v of chart.nodes) {
+                const u=chart.grid ? columns.get(v.uv[0]) : Math.round(v.uv[0]*a/chart.size[0]);
+                const t=chart.grid ? rows.get(v.uv[1]) : Math.round(v.uv[1]*b/chart.size[1]);
+                v.uv=rotate ? [x+b-t,y+u] : [x+u,y+t];
+            }
+            for(const tri of chart.tris) {
+                const [i,j,k]=tri.map(v=>v.uv);
+                check(cross(sub(j,i),sub(k,i))<0,'Pixel snapping would collapse a face. Enlarge the region or unwrap fewer faces.');
+            }
+            checkOverlap(chart.tris);
+        }
+        return islands;
+    }
+
+    function layout(mesh,keys,{axis=-1,back=0,width,height,gap=1,pixel=false}) {
         check(keys.length<=4096,'Select up to 4096 faces per unwrap.');
+        if(pixel) {
+            check([width,height,gap].every(Number.isInteger) && gap>=0,'Use whole pixels for the region and padding.');
+            const pieces=charts(mesh,keys,-1,back,null,true);
+            for(const piece of pieces) pixelChart(piece);
+            return packPixels(pieces,width,height,gap);
+        }
         const islands=charts(mesh,keys,axis,back);
         for(const island of islands) flatten(island,axis);
         check(Number.isFinite(gap) && gap>=0,'Padding must be zero or greater.');
@@ -369,6 +595,7 @@
         };
     }
 
+    layout.gridMarks=gridMarks;
     layout.existing=(mesh,keys,scale)=>charts(mesh,keys,-1,0,scale);
 
     layout.prepareRelax=function(mesh,keys,options) {

@@ -2,6 +2,16 @@
 
 **Phase 5 prototype, 0.5.0.** In Edit mode select one mesh and open **Mesh → Unwrap Mesh** or **UV → Unwrap Mesh**. In Face mode a nonempty selection defaults to just those faces. Other modes default to the whole mesh. A Blockbench cube needs conversion to a mesh first.
 
+## Pixel Art unwrap
+
+**Confirmed workflow, 0.7.0** — Choose **Unwrap Mesh → Pixel Art** for pixel-painted props. This is the default except when using the Seam Tool, which starts on Marked seams. Select a free texture region, set whole-pixel padding and check the preview before confirming. Undo reverses the entire unwrap.
+
+**Provisional algorithm** — The [solver](../android/unwrap.js) cuts sharp bends and opens closed quad bands at a grid discontinuity. Use Divide to control where a ring opens. It straightens quad grids using mean 3D edge lengths and normalizes the area of each island to the mesh. This keeps trim straight at the cost of some stretch on tapered surfaces. Triangle fans and irregular regions use conformal mapping and rotate to reduce wasted space. A closed or folding irregular surface may need manual Divide seams.
+
+The packer tries different orders and quarter turns, searches for a large shared scale and snaps to whole bitmap pixels. Thin grid rows get at least one pixel. Rounding makes relative densities approximate. The search is heuristic and reserves rectangular bounds around each island. If a face would collapse or overlap, try a larger region or fewer faces. Other UVs on the same atlas need their own space.
+
+**Bumper check** — On a 12-sided bumper with flared rims, inspect the two round caps and five straight bands. Check a one-pixel line across a bevel seam. Repeat with a marked cut and test Undo.
+
 ## Relax UVs
 
 **Phase 6 prototype, 0.6.0.** In Edit mode select an existing UV island’s faces in Face mode or select one mesh in Object mode. Choose **UV → Relax UVs** or **Mesh → Relax UVs**. The tool works in place. It preserves the existing UV splits and skips repacking. Use it before painting when possible. Changing UVs moves the image on the surface even though the texture file stays unchanged.
@@ -28,7 +38,7 @@ For a head, start with a rear seam extending from the crown toward the chin. Ins
 
 **Provisional decision** — Use a local [least squares conformal solver](../android/unwrap.js) to preserve angles on triangles while honoring Blockbench face corners and seam marks. It fixes two distant boundary vertices per island, normalizes island areas, checks for flips and intersections, and tries two shelf packing directions with a shared scale. The [dialog](../android/tablet-uv.js) draws a separate checker preview without replacing materials. The software preview uses triangle depth sorting and can show artifacts on concave surfaces. No external plugin, service or new runtime dependency is required.
 
-**Limits** — One mesh, one texture per operation, at most 4096 selected faces. Larger solves may take time on the tablet. The check covers the new layout only. Stitching and advanced packing remain [deferred](ROADMAP.md).
+**Limits** — One mesh, one texture per operation, at most 4096 selected faces. Larger solves may take time on the tablet. The check covers the new layout only. Stitching and packing around existing UVs remain [deferred](ROADMAP.md).
 
 **Checks** — Run `node tests/unwrap.cjs`. On hardware, check a 12-sided pillar with a bevel, inspect the cut, cancel, apply to a free region, undo and reopen a saved copy. Later repeat with an artist-made head, checking for unexpected splits and distortion. Compare checker size across the cheeks, nose and poles.
 

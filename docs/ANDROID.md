@@ -41,4 +41,4 @@ For the next tablet check, install the update, turn on airplane mode, save a cub
 
 ## Packaged regression test
 
-Extract the APK into a scratch directory. With Playwright and Chromium installed, run `node tests/editor.cjs <extracted-directory>/assets/editor`. Set CHROME for a custom Chromium executable. The [test](../tests/editor.cjs) blocks external requests and simulates the Android bridge. It checks seam isolation, PNG cancellation and retry, queued binary and text exports, and autosave restoration of a mesh, texture and keyed animation. Native storage still needs the tablet check above.
+Extract the APK into a scratch directory. With Playwright and Chromium installed, run `node tests/editor.cjs <extracted-directory>/assets/editor`. Set CHROME for a custom Chromium executable. The [test](../tests/editor.cjs) blocks external requests and simulates the Android bridge. It checks [mesh editing](INPUT.md#mesh-editing), seam isolation, PNG cancellation and retry, queued binary and text exports, and autosave restoration of a mesh, texture and keyed animation. Native storage still needs the tablet check above.

@@ -121,6 +121,87 @@ const origin = 'https://appassets.androidplatform.net/editor/';
     });
     console.log(restored);
     assert.deepEqual(restored,['Pillar',false,'turn',2,1,1]);
+    await page.reload();
+    await page.waitForFunction(() => window.Blockbench?.setup_successful);
+    await checkMeshTools(page);
     console.log('PASS');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+async function checkMeshTools(page) {
+    await page.evaluate(()=>{
+      newProject(Formats.free);
+      window.m=new Mesh({name:'split',vertices:{a:[-9,0,0],b:[-2,0,0],c:[-2,0,8],d:[-9,0,8],e:[2,0,0],f:[9,0,0],g:[9,1,8],h:[2,0,8]},faces:{one:{vertices:['a','b','c','d']},two:{vertices:['e','f','g','h']}}}).init();
+      m.select();
+      BarItems.selection_mode.set('face');
+      m.getSelectedFaces(true).replace(['one','two']);
+      Canvas.updateAll();
+      BarItems.tablet_flatten.trigger();
+      Dialog.open.setFormValues({axis:'y'});
+      Dialog.open.confirm();
+      if(Object.values(m.vertices).some(p=>p[1]!==.125)) throw Error('flatten');
+      Undo.undo();
+      if(m.vertices.g[1]!==1)throw Error('undo');
+      window.screenCoords=ids=>{
+        let p=Preview.selected,r=p.canvas.getBoundingClientRect();
+        let v=new THREE.Vector3();
+        for(const id of ids) v.add(new THREE.Vector3().fromArray(m.vertices[id]));
+        v.divideScalar(ids.length).applyMatrix4(m.mesh.matrixWorld).project(p.camera);
+        let x=r.left+(1+v.x)*r.width/2,y=r.top+(1-v.y)*r.height/2;
+        const hit=p.raycast(new PointerEvent('pointerdown',{clientX:x,clientY:y,pointerType:'pen'}));
+        return [x,y,hit?.vertex,hit?.vertices,hit?.type]
+      };
+    });
+    const client=await page.context().newCDPSession(page);
+    const pen=(type,x,y)=>client.send('Input.dispatchMouseEvent',{type,pointerType:'pen',button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,x,y,force:.5});
+    for (const kind of ['vertex','edge']){
+      await page.evaluate(kind=>{
+        BarItems.selection_mode.set(kind);
+        m.getSelectedFaces(true).empty();
+        m.getSelectedVertices(true).empty();
+        m.getSelectedEdges(true).empty();
+        Canvas.updateAll();updateSelection();
+      },kind);
+      await page.waitForTimeout(350);
+      for(const ids of kind==='edge'?[['b','c'],['e','h']]:[['b'],['e']]){
+        const point=await page.evaluate(ids=>screenCoords(ids),ids);
+        assert.equal(point[4],kind==='edge'?'line':'vertex');
+        await pen('mousePressed',point[0],point[1]);
+        await pen('mouseReleased',point[0],point[1]);
+        if(ids[0]==='b') await page.evaluate(kind=>{
+          BarItems[kind==='edge'?'tablet_merge_edges':'tablet_merge_vertices'].trigger();
+        },kind);
+      }
+      const result=await page.evaluate(()=>[Object.keys(m.vertices),m.faces.one.vertices,m.vertices.e, Object.keys(m.faces.one.uv)]);
+      assert(!result[0].includes('b')&&result[1].includes('e')&&result[3].includes('e'));
+      if(kind==='edge') assert(!result[0].includes('c')&&result[1].includes('h'));
+      assert.deepEqual(result[2],[2,0,0]);
+      await page.evaluate(()=>Undo.undo());
+      assert.equal(await page.evaluate(()=>Object.keys(m.vertices).length),8);
+    }
+    for(const pointer of ['pen','touch','mouse']) {
+      const [x,y]=await page.evaluate(pointer=>{
+        Pressing.overrides.ctrl=pointer!=='mouse';
+        const r=Preview.selected.canvas.getBoundingClientRect();
+        return [r.left+30,r.top+40];
+      },pointer);
+      const drag=(type,x,y)=>pointer==='touch'
+        ? client.send('Input.dispatchTouchEvent',{
+            type:({mousePressed:'touchStart',mouseMoved:'touchMove',mouseReleased:'touchEnd'})[type],
+            touchPoints:type==='mouseReleased'?[]:[{x,y,id:1}]
+          })
+        : client.send('Input.dispatchMouseEvent',{
+            type,pointerType:pointer,modifiers:pointer==='mouse'?2:0,button:'left',
+            buttons:type==='mouseReleased'?0:1,clickCount:1,x,y
+          });
+      await drag('mousePressed',x,y);
+      await drag('mouseMoved',x+10,y+9);
+      const active=await page.evaluate(()=>{
+        const s=Preview.selected.selection;
+        return s.box.isConnected && s.activated && s.box.offsetWidth>0;
+      });
+      assert(active,pointer+' should show the box on its first move');
+      await drag('mouseReleased',x+10,y+9);
+      assert(!await page.evaluate(()=>Preview.selected.selection.box.isConnected));
+    }
+}

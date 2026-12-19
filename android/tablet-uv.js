@@ -191,7 +191,7 @@
                 }
                 const axis=form.method==='pillar'?'xyz'.indexOf(form.axis):-1;
                 const turn=['back','quarter','half','last'].indexOf(form.turn);
-                const options={axis,back:Math.PI+turn*Math.PI/2,width,height,gap:form.gap};
+                const options={pixel:form.method==='pixel',axis,back:Math.PI+turn*Math.PI/2,width,height,gap:form.gap};
                 const signature=JSON.stringify([form.scope,options]);
                 if(previous?.signature!==signature) {
                     previous={signature,islands:window.tabletUnwrap(mesh,keys,options)};
@@ -221,7 +221,7 @@
                     strength:{label:'Strength (%)',type:'range',min:0,max:100,step:1,value:100,editable_range_label:true},
                     slide:{label:'Slide along straight borders',type:'checkbox',value:true}
                 } : {
-                method:{label:'Method',type:'select',options:{pillar:'Pillar · automatic cut and caps',seams:'Marked seams · conformal'},value:Toolbox.selected.id==='seam_tool'?'seams':'pillar'},
+                method:{label:'Method',type:'select',options:{pixel:'Pixel Art · straight strips and packed islands',pillar:'Pillar · automatic cut and caps',seams:'Marked seams · conformal'},value:Toolbox.selected.id==='seam_tool'?'seams':'pixel'},
                 axis:{label:'Pillar axis',type:'select',options:{y:'Y · upright',x:'X',z:'Z'},value:'y',condition:pillar},
                 turn:{label:'Rotate cut',type:'select',options:{back:'0°',quarter:'90°',half:'180°',last:'270°'},value:'back',condition:pillar},
                 offset:{...vector,label:'Top left (px)',value:[0,0]},

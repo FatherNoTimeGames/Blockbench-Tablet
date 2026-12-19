@@ -120,3 +120,31 @@ grid.tablet_uv_pins=['1,1'];
 const pinned=layout.prepareRelax(grid,Object.keys(grid.faces),{...pixel,scale:[1,1]})(100)[0];
 assert.deepEqual(pinned.nodes.find(n=>n.id==='1,1').uv,[5,4]);
 console.log('Rectangularize, density and pin checks passed');
+
+// Flared bumper with two annular bevels, outer lips and triangle fan caps.
+const bumper=pillar(12,[[0,3],[.5,3],[.7,2.4],[3,2.4],[3.2,3],[3.7,3]]);
+const smart={pixel:true,width:256,height:256,gap:2};
+function verifyPixels(charts,{width,height,gap}) {
+    const placed=[];
+    for(const c of charts) {
+        const x=c.nodes.map(v=>v.uv[0]),y=c.nodes.map(v=>v.uv[1]);
+        assert([...x,...y].every(Number.isInteger));
+        const left=Math.min(...x),top=Math.min(...y),right=Math.max(...x),bottom=Math.max(...y);
+        assert(left>=gap && top>=gap && right<=width-gap && bottom<=height-gap);
+        for(const other of placed) assert(right+gap<=other.left || bottom+gap<=other.top ||
+            other.right+gap<=left || other.bottom+gap<=top);
+        placed.push({left,top,right,bottom});
+    }
+}
+const bands=solve(bumper,smart);
+verifyPixels(bands,smart);
+assert.equal(bands.length,7);
+assert.equal(bands.filter(c=>c.grid).length,5);
+for(const band of bands.filter(c=>c.grid)) {
+    assert.equal(band.nodes.length,26);
+    for(const f of band.faces) for(const k of [0,1]) assert.equal(new Set(f.corners.map(v=>v.uv[k])).size,2);
+}
+assert(Math.max(...bands.flatMap(c=>c.nodes.flatMap(n=>n.uv)))>245);
+assert.throws(()=>solve(bumper,{...smart,width:8,height:8}),/padding|collapse/);
+verifyPixels(solve(bevel,smart),smart);
+console.log('Packed pixel strips, circular caps, gutters and tiny-region checks passed');

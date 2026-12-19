@@ -1,0 +1,22 @@
+--- a/js/preview/preview.ts
++++ b/js/preview/preview.ts
+@@ -1734,4 +1734,4 @@
+-			this.selection.sr_move_f = function(event) { scope.moveSelRect(event)}
+-			this.selection.sr_stop_f = function(event) { scope.stopSelRect(event)}
+-			addEventListeners(document, 'mousemove touchmove', 	this.selection.sr_move_f)
+-			addEventListeners(document, 'mouseup touchend', 	this.selection.sr_stop_f)
++			this.selection.sr_move_f = (move: PointerEvent) => { if (move.pointerId === event.pointerId) scope.moveSelRect(move); }
++			this.selection.sr_stop_f = (end: PointerEvent) => { if (end.pointerId === event.pointerId) scope.stopSelRect(end); }
++			addEventListeners(document, 'pointermove', 	this.selection.sr_move_f)
++			addEventListeners(document, 'pointerup pointercancel', 	this.selection.sr_stop_f)
+@@ -1745 +1745 @@
+-		if (Modes.edit && event.pointerType !== 'touch') {
++		if (Modes.edit && (event.pointerType !== 'touch' || event.ctrlKey || Pressing.overrides.ctrl)) {
+@@ -1774 +1774 @@
+-		if (c.x + c.y > 40) {
++		if (c.x + c.y >= 2) {
+@@ -1834,2 +1834,2 @@
+-		removeEventListeners(document, 'mousemove touchmove', this.selection.sr_move_f);
+-		removeEventListeners(document, 'mouseup touchend',	this.selection.sr_stop_f);
++		removeEventListeners(document, 'pointermove', this.selection.sr_move_f);
++		removeEventListeners(document, 'pointerup pointercancel',	this.selection.sr_stop_f);

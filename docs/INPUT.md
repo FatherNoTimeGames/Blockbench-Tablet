@@ -1,5 +1,15 @@
 # Tablet input and painting
 
+## Mesh editing
+
+**Confirmed workflow, 0.7.0** — In Edit mode, select one mesh. In Vertex or Edge mode select the source, choose **Mesh → Merge Vertices to Target** or **Merge Edges to Target**, then tap the destination on that mesh with the pen. Starting the command with an empty component selection lets you tap both in order. Tap Cancel or press Escape to exit. The [merge tools](../android/mesh-tools.js) keep destination coordinates, match shared endpoints first and otherwise minimize squared travel. UVs stay on their face corners. The weld removes collapsed polygons and duplicates it creates. Undo restores the mesh.
+
+Select faces in Face mode and choose **Mesh → Flatten Faces**. The plane passes through the mean of the distinct selected vertices. Its default orientation uses area-weighted face normals. Choose local X, Y or Z to align that coordinate. Shared vertices move on adjacent faces too.
+
+**Ctrl selection** — Hold Ctrl or toggle the quick bar modifier and drag from empty viewport space. The [area selector](../patches/area-select.patch) follows the initiating pointer and activates at two combined pixels of movement. The previous mouse-event path missed pen movement and waited 40 pixels before selecting.
+
+## Painting and navigation
+
 **Confirmed.** The S Pen edits and paints, while fingers navigate on the canvas or drag a visible transform handle. Use the same input behavior in the 3D painting viewport and the 2D Texture panel. A pen tap paints a dab, a drag paints continuously, and holding the pen down stays part of the stroke. Prevent browser and editor long-press menus from interrupting pen contact. Tanner observed a menu after holding the pen in the Texture panel for roughly two seconds.
 
 **Confirmed.** Provide a touch-accessible way to open the full context options. Pen hold must never be a shortcut for those options.

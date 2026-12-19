@@ -1,5 +1,6 @@
 // UV editing works in bitmap pixels, including when the project UV size differs.
 (() => {
+    const unwrap = typeof module !== 'undefined' ? require('./unwrap.js') : window.tabletUnwrap;
     const fail = message => { throw Error(message); };
     const gridKey='tablet.uvGrid', densityKey='tablet.density';
     const grid=()=>Number(localStorage.getItem(gridKey)) || 0;
@@ -77,19 +78,10 @@
         }
         if(new Set(nodes.map(v=>v.cell.join(','))).size!==nodes.length) fail('Grid overlaps itself. Select a smaller strip.');
         for(const k of [0,1]) {
-            const cells=nodes.map(v=>v.cell[k]), min=Math.min(...cells), count=Math.max(...cells)-min;
-            const weights=Array.from({length:count},()=>[0,0]);
-            for(const f of faces) f.corners.forEach((v,i)=>{
-                const w=f.corners[(i+1)%4];
-                if(v.cell[k]===w.cell[k]) return;
-                const slot=weights[Math.min(v.cell[k],w.cell[k])-min];
-                slot[0]+=Math.hypot(...sub(v.p,w.p)); slot[1]++;
-            });
-            const lengths=weights.map(([sum,n])=>sum/n), total=lengths.reduce((s,x)=>s+x,0);
+            const marks=unwrap.gridMarks(faces,nodes,k);
+            const total=Math.max(...marks.values());
             const [lo,hi]=bounds(nodes,k);
-            const marks=[lo];
-            for(const l of lengths) marks.push(marks.at(-1)+(hi-lo)*l/total);
-            for(const v of nodes) v.uv[k]=round(marks[v.cell[k]-min],step);
+            for(const v of nodes) v.uv[k]=round(lo+(hi-lo)*marks.get(v.cell[k])/total,step);
         }
     }
 
