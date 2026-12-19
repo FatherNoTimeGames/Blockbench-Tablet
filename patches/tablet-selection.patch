@@ -1,0 +1,140 @@
+--- a/js/modeling/mesh/seam_tool.ts
++++ b/js/modeling/mesh/seam_tool.ts
+@@ -2 +2,23 @@
+-	let seam_timeout;
++	// Toggle each edge independently. Loop selection can include the seed
++	// twice and edge direction has no effect on a stored seam.
++	function toggleSeams(targets, mode: string, report = false) {
++		const edits = targets.filter(({mesh, edges}) => !mesh.locked && edges.length);
++		if (!edits.length) return;
++		Undo.initEdit({elements: edits.map(({mesh}) => mesh)});
++		let cuts = 0, joins = 0;
++		for (const {mesh, edges} of edits) {
++			const seen = new Set<string>();
++			for (const edge of edges) {
++				const key = edge.slice().sort().join('_');
++				if (seen.has(key)) continue;
++				seen.add(key);
++				const next = mesh.getSeam(edge) === mode ? (mode === 'divide' ? 'join' : 'divide') : mode;
++				mesh.setSeam(edge, next);
++				if (next === 'divide') cuts++;
++				else joins++;
++			}
++			Mesh.preview_controller.updateSelection(mesh);
++		}
++		Undo.finishEdit('Toggle mesh seams');
++		if (report) Blockbench.showQuickMessage(cuts + ' cut · ' + joins + ' joined');
++	}
+@@ -12,9 +34,2 @@
+-			if (!seam_timeout) {
+-				seam_timeout = setTimeout(() => {
+-					seam_timeout = null;
+-				}, 200)
+-			} else {
+-				clearTimeout(seam_timeout);
+-				seam_timeout = null;
+-				(BarItems.select_seam as BarSelect).trigger(data?.event);
+-			}
++			if (data.type !== 'line' || !(data.element instanceof Mesh) || !data.vertices) return;
++			toggleSeams([{mesh: data.element, edges: [data.vertices]}], (BarItems.select_seam as BarSelect).value);
+@@ -28 +42,0 @@
+-			BarItems.selection_mode.set('object');
+@@ -33,0 +48,3 @@
++		name: 'Seam Mode',
++		description: 'Tap an edge to mark it. Tap the same mark again to reverse it.',
++		value: 'divide',
+@@ -35,2 +52 @@
+-			auto: true,
+-			divide: true,
++			divide: 'Cut',
+@@ -40,11 +56,10 @@
+-		onChange({value}) {
+-			if (value == 'auto') value = null;
+-			Undo.initEdit({elements: Mesh.selected});
+-			Mesh.selected.forEach(mesh => {
+-				let selected_edges = mesh.getSelectedEdges();
+-				selected_edges.forEach(edge => {
+-					mesh.setSeam(edge, value);
+-				})
+-				Mesh.preview_controller.updateSelection(mesh);
+-			})
+-			Undo.finishEdit('Set mesh seam');
++	})
++	new Action('tablet_cut_seam', {
++		name: 'Cut Seam',
++		description: 'Cut selected edges and join any already cut.',
++		icon: 'content_cut',
++		category: 'edit',
++		condition: () => Modes.edit && BarItems.selection_mode.value === 'edge' &&
++			Mesh.selected.some(mesh => !mesh.locked && mesh.getSelectedEdges().length),
++		click() {
++			toggleSeams(Mesh.selected.map(mesh => ({mesh, edges: mesh.getSelectedEdges()})), 'divide', true);
+--- a/js/misc.js
++++ b/js/misc.js
+@@ -203,20 +202,0 @@
+-	if (Toolbox.selected.id == 'seam_tool' && Mesh.selected[0]) {
+-		let value;
+-		let selected_edges = Mesh.selected[0].getSelectedEdges();
+-		Mesh.selected[0].forAllFaces((face) => {
+-			if (value == '') return;
+-			let vertices = face.getSortedVertices();
+-			vertices.forEach((vkey_a, i) => {
+-				let vkey_b = vertices[i+1] || vertices[0];
+-				if (selected_edges.find(edge => sameMeshEdge(edge, [vkey_a, vkey_b]))) {
+-					let seam = Mesh.selected[0].getSeam([vkey_a, vkey_b]) || 'auto';
+-					if (value == undefined) {
+-						value = seam;
+-					} else if (value !== seam) {
+-						value = '';
+-					}
+-				}
+-			})
+-		});
+-		BarItems.select_seam.set(value || 'auto');
+-	}
+--- a/js/outliner/types/mesh.js
++++ b/js/outliner/types/mesh.js
+@@ -594,6 +594,2 @@
+-			if (Object.keys(this.seams).length) {
+-				el.seams = {};
+-				for (let key in this.seams) {
+-					el.seams[key] = this.seams[key];
+-				}
+-			}
++			// An empty map restores the original state on Undo of the first seam.
++			el.seams = {...this.seams};
+@@ -998,0 +995 @@
++		'tablet_cut_seam',
+--- a/js/interface/main_tools.ts
++++ b/js/interface/main_tools.ts
+@@ -58,0 +59,10 @@
++	new Tool('tablet_select_tool', {
++		name: 'Select',
++		description: 'Select objects and mesh components without transform handles.',
++		icon: 'near_me',
++		category: 'tools',
++		selectFace: true,
++		transformerMode: 'hidden',
++		toolbar: 'main_tools',
++		modes: ['edit'],
++	})
+--- a/js/interface/toolbars.ts
++++ b/js/interface/toolbars.ts
+@@ -469,0 +470 @@
++				'tablet_select_tool',
+--- a/js/interface/setup_settings.js
++++ b/js/interface/setup_settings.js
+@@ -154 +154 @@
+-	new Setting('double_click_switch_tools',{category: 'controls', value: true});
++	new Setting('double_click_switch_tools',{category: 'controls', value: false});
+@@ -243,3 +243,2 @@
+-		UVEditor.vue.pixel_grid = value;
+-	}});
+-	new Setting('painting_grid',		{category: 'grid', value: true, onChange(value) {
++	}});
++	new Setting('painting_grid',		{category: 'grid', value: false, onChange(value) {
+--- a/js/modeling/transform/transform_gizmo.js
++++ b/js/modeling/transform/transform_gizmo.js
+@@ -1073,0 +1074,2 @@
++					scope.axis = scope.hoverAxis = null;
++					scope.visible = false;

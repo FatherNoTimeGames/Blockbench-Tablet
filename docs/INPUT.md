@@ -2,6 +2,10 @@
 
 ## Mesh editing
 
+**Confirmed in 0.7.3** — In Edit mode, use **Select** beside Move to pick objects, faces, edges and vertices without transform handles. Modifier selection and Ctrl-drag still work. For a loop, use Alt while picking an edge. Choose [Cut Seam](UV.md#marked-seams) in the viewport menu to toggle the selected edges. A current edge selection takes priority over a stale pen hit when opening that menu.
+
+**Defaults** — [Switch Tools on Double Click](../patches/tablet-selection.patch) starts off to prevent quick taps from switching Move and Scale. Pixel Grid and Painting Grid also start off. The [tablet startup code](../android/tablet.js) turns all three off once on upgrade because older versions stored default values alongside user choices. Re-enable any of them in Settings. Later changes persist. The paint texture panel follows Painting Grid independently of Edit mode. [Pixel Snapping](UV.md#uv-refinement) is unchanged.
+
 **Confirmed workflow, 0.7.0** — In Edit mode, select one mesh. In Vertex or Edge mode select the source, choose **Mesh → Merge Vertices to Target** or **Merge Edges to Target**, then tap the destination on that mesh with the pen. Starting the command with an empty component selection lets you tap both in order. Tap Cancel or press Escape to exit. The [merge tools](../android/mesh-tools.js) keep destination coordinates, match shared endpoints first and otherwise minimize squared travel. UVs stay on their face corners. The weld removes collapsed polygons and duplicates it creates. Undo restores the mesh.
 
 Select faces in Face mode and choose **Mesh → Flatten Faces**. The plane passes through the mean of the distinct selected vertices. Its default orientation uses area-weighted face normals. Choose local X, Y or Z to align that coordinate. Shared vertices move on adjacent faces too.

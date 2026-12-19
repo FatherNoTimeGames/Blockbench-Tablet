@@ -305,7 +305,12 @@ function addMenuButton(canvas) {
             // The tool's right-click handler can also paint a secondary-color dab.
             Preview.selected = preview;
             Prop.active_panel = 'preview';
-            if (lastElement && Outliner.elements.includes(lastElement) && !lastElement.locked) {
+            // A box/loop selection may have changed since the last pen hit.
+            const edgeTarget = Modes.edit && BarItems.selection_mode.value === 'edge' &&
+                Mesh.selected.find(mesh => !mesh.locked && mesh.getSelectedEdges().length);
+            if (edgeTarget) {
+                edgeTarget.showContextMenu(event);
+            } else if (lastElement && Outliner.elements.includes(lastElement) && !lastElement.locked) {
                 lastElement.showContextMenu(event);
             } else {
                 preview.menu.open(event, preview);
@@ -317,6 +322,13 @@ function addMenuButton(canvas) {
 }
 
 window.addEventListener('load', () => {
+    // Older builds persisted all settings, including untouched defaults.
+    if (!localStorage.getItem('tablet.selectionDefaults073')) {
+        for (const key of ['double_click_switch_tools', 'pixel_grid', 'painting_grid']) {
+            if (settings[key].value) settings[key].set(false);
+        }
+        localStorage.setItem('tablet.selectionDefaults073', '1');
+    }
     if (!localStorage.getItem('tablet.combinedPickerInitialized')) {
         settings.pick_combined_color.set(true);
         localStorage.setItem('tablet.combinedPickerInitialized', '1');

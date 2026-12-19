@@ -158,6 +158,7 @@ async function checkMeshTools(page) {
     });
     const client=await page.context().newCDPSession(page);
     const pen=(type,x,y)=>client.send('Input.dispatchMouseEvent',{type,pointerType:'pen',button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,x,y,force:.5});
+    await checkSelectionAndSeams(page,pen);
     for (const kind of ['vertex','edge']){
       await page.evaluate(kind=>{
         BarItems.selection_mode.set(kind);
@@ -287,4 +288,101 @@ async function checkPaint(page) {
       if(layer.canvas.toDataURL()!==states[i]) throw Error('Redo mismatch '+i);
     }
   });
+}
+
+async function checkSelectionAndSeams(page,pen) {
+    const tap=async ids=>{
+        const [x,y,,edge,type]=await page.evaluate(ids=>screenCoords(ids),ids);
+        assert.equal(type,'line');
+        assert.deepEqual(edge.sort(),ids.slice().sort());
+        await pen('mousePressed',x,y);
+        await pen('mouseReleased',x,y);
+    };
+    const edge=['b','c'], other=['e','h'];
+    const mark=ids=>page.evaluate(ids=>m.getSeam(ids) || null,ids);
+    const coords=()=>page.evaluate(()=>JSON.stringify([m.origin,m.vertices]));
+    const original=await coords();
+    const defaults=await page.evaluate(()=>['pixel_grid','painting_grid','double_click_switch_tools'].map(k=>settings[k].value));
+    assert.deepEqual(defaults,[false,false,false]);
+    await page.evaluate(()=>{
+        BarItems.move_tool.select();
+        Preview.selected.canvas.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,detail:2}));
+    });
+    assert.equal(await page.evaluate(()=>Toolbox.selected.id),'move_tool');
+    await page.locator('#tablet-dock [toolbar_item=tablet_select_tool]').click({timeout:3500});
+    await page.evaluate(()=>{
+        BarItems.selection_mode.change('edge');
+        Canvas.updateAll();updateSelection();
+    });
+    await page.waitForTimeout(250);
+    assert.deepEqual(await page.evaluate(()=>[Toolbox.selected.id,Transformer.visible]),['tablet_select_tool',false]);
+    await tap(edge);
+    assert.deepEqual(await page.evaluate(()=>m.getSelectedEdges().map(e=>e.slice().sort())),[edge]);
+    const [x,y]=await page.evaluate(()=>screenCoords(['b','c']));
+    await pen('mousePressed',x,y);
+    await pen('mouseMoved',x+30,y+18);
+    await pen('mouseReleased',x+30,y+18);
+    assert.equal(await coords(),original);
+    assert.deepEqual(await page.evaluate(()=>{
+        BarItems.seam_tool.select();updateSelection();
+        return [BarItems.select_seam.values,BarItems.select_seam.getNameFor('divide'),BarItems.select_seam.value];
+    }),[['divide','join'],'Cut','divide']);
+    await tap(edge);
+    assert.equal(await mark(edge),'divide');
+    await page.evaluate(()=>Undo.undo());
+    assert.equal(await mark(edge),null);
+    await page.evaluate(()=>Undo.redo());
+    assert.equal(await mark(edge),'divide');
+    await tap(edge);
+    assert.equal(await mark(edge),'join');
+    await tap(edge);
+    assert.equal(await mark(edge),'divide');
+    await page.locator('[toolbar_item=select_seam] .bb-select:visible').click({timeout:3000});
+    await page.locator('li').filter({hasText:/^Join$/}).last().click({timeout:3000});
+    assert.equal(await mark(edge),'divide');
+    await tap(other);
+    assert.equal(await mark(other),'join');
+    await tap(other);
+    assert.equal(await mark(other),'divide');
+    await tap(other);
+    assert.equal(await mark(other),'join');
+    assert.equal(await page.evaluate(()=>BarItems.select_seam.value),'join');
+    const menu=page.locator('.preview .tablet-options:visible').first();
+    const cut=page.locator('li[menu_item=tablet_cut_seam]');
+    const useMenu=async()=>{
+        await menu.click({timeout:3000});
+        assert.equal(await cut.locator('span').first().innerText(),'Cut Seam');
+        await cut.click({timeout:3000});
+    };
+    // A loop can repeat its first edge, including in reverse order.
+    const before=await page.evaluate(()=>{
+        BarItems.tablet_select_tool.select();
+        m.getSelectedEdges(true).replace([['a','b'],['b','c'],['c','d'],['d','a'],['b','a'],['e','h']]);
+        m.getSelectedVertices(true).replace(['a','b','c','d','e','h']);
+        updateSelection();
+        return {...m.seams};
+    });
+    await useMenu();
+    assert.deepEqual(await page.evaluate(()=>({...m.seams})),{
+        a_b:'divide',b_c:'join',c_d:'divide',a_d:'divide',e_h:'divide'
+    });
+    await page.evaluate(()=>Undo.undo());
+    assert.deepEqual(await page.evaluate(()=>({...m.seams})),before);
+    await page.evaluate(()=>Undo.redo());
+    await tap(other);
+    await useMenu();
+    assert.equal(await mark(other),'join');
+    assert.equal(await mark(edge),'join');
+    await page.evaluate(()=>BarItems.selection_mode.change('face'));
+    await menu.click({timeout:3000});
+    assert.equal(await cut.count(),0);
+    await page.keyboard.press('Escape');
+    assert.equal(await coords(),original);
+    await page.evaluate(()=>{
+        BarItems.move_tool.select();
+        BarItems.selection_mode.change('object');
+        updateSelection();
+    });
+    assert.equal(await page.evaluate(()=>Transformer.visible),true);
+    console.log('PASS select-only, double click, seam modes, mixed loop, context menu and undo');
 }
