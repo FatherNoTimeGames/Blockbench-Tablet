@@ -8,6 +8,12 @@ Select faces in Face mode and choose **Mesh → Flatten Faces**. The plane passe
 
 **Ctrl selection** — Hold Ctrl or toggle the quick bar modifier and drag from empty viewport space. The [area selector](../patches/area-select.patch) follows the initiating pointer and activates at two combined pixels of movement. The previous mouse-event path missed pen movement and waited 40 pixels before selecting.
 
+## Selection and paste
+
+**Confirmed workflow in 0.7.1** — In the Paint texture panel select pixels, copy and paste. Drag with the S Pen before tapping Place or To Layer. A floating paste takes priority over selection creation even if Move with Selection is disabled. The [clipboard patch](../patches/paint-clipboard.patch) retains the masked PNG in the editor when Android denies clipboard access. The copy lives for the current editor session.
+
+**Provisional memory budget** — [Layer history](../android/tablet-history.js) stores full logical snapshots using shared 32 × 32 pixel tiles. The editor compares pixels at the end of an edit and reconstructs images on demand. Small edits usually fit the configured Undo count. Large edits can shorten the history. The editor trims oldest entries when newly stored layer data exceeds a 64 MiB per-project budget and always keeps the latest edit. This budget covers tile additions. Other data, including base images, unlayered PNGs, mesh history and GPU textures, consumes additional memory.
+
 ## Painting and navigation
 
 **Confirmed.** The S Pen edits and paints, while fingers navigate on the canvas or drag a visible transform handle. Use the same input behavior in the 3D painting viewport and the 2D Texture panel. A pen tap paints a dab, a drag paints continuously, and holding the pen down stays part of the stroke. Prevent browser and editor long-press menus from interrupting pen contact. Tanner observed a menu after holding the pen in the Texture panel for roughly two seconds.

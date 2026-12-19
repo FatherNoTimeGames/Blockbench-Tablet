@@ -1,0 +1,92 @@
+--- a/js/texturing/painter.js
++++ b/js/texturing/painter.js
+@@ -2671,0 +2672,3 @@
++// WebView may deny system clipboard access. Keep the exact masked PNG for local paste.
++let localPaintCopy;
++let pasteBusy = false;
+@@ -2711,7 +2714,13 @@
+-			canvas.toBlob(blob => {
+-				navigator.clipboard.write([
+-					new ClipboardItem({
+-						[blob.type]: blob,
+-					}),
+-				]);
+-			});
++			const copied = Clipbench.image;
++			localPaintCopy = copied;
++			if (navigator.clipboard?.write && window.ClipboardItem) {
++				canvas.toBlob(async blob => {
++					if (!blob || localPaintCopy !== copied) return;
++					try {
++						await navigator.clipboard.write([new ClipboardItem({[blob.type]: blob})]);
++						if (localPaintCopy === copied) localPaintCopy = null;
++					} catch {
++						// An in-app copy remains usable when the system clipboard is unavailable.
++					}
++				});
++			}
+@@ -2728,2 +2737,5 @@
+-	run(event) {
+-		let texture = UVEditor.texture;
++	async run(event) {
++		if (pasteBusy) return;
++		const texture = UVEditor.texture;
++		const copied = Clipbench.image;
++		const owner = Project;
+@@ -2733,0 +2746,2 @@
++			if (Project !== owner || UVEditor.texture !== texture || !Modes.paint) return;
++			if (Undo.current_save) return Blockbench.showQuickMessage('Finish the current edit and paste again.');
+@@ -2741,2 +2755,2 @@
+-			if (Clipbench.image) {
+-				offset = [Math.clamp(Clipbench.image.x, 0, texture.width), Math.clamp(Clipbench.image.y, 0, texture.height)];
++			if (copied) {
++				offset = [Math.clamp(copied.x, 0, texture.width), Math.clamp(copied.y, 0, texture.height)];
+@@ -2746,2 +2760,2 @@
+-			let old_frame = Clipbench.image?.frame || 0;
+-			if (old_frame || texture.currentFrame) {
++			let old_frame = copied?.frame || 0;
++			if (offset && (old_frame || texture.currentFrame)) {
+@@ -2767,13 +2781,22 @@
+-		if (isApp) {
+-			var image = clipboard.readImage().toDataURL();
+-			loadFromDataUrl(image);
+-		} else {
+-			navigator.clipboard.read().then(content => {
+-				if (content && content[0] && content[0].types.includes('image/png')) {
+-					content[0].getType('image/png').then(blob => {
+-						let url = URL.createObjectURL(blob);
+-						loadFromDataUrl(url);
+-					})
+-				}
+-			}).catch(() => {})
+-		}
++		pasteBusy = true;
++		let url;
++		try {
++			if (isApp) return await loadFromDataUrl(clipboard.readImage().toDataURL());
++			if (!localPaintCopy && navigator.clipboard?.read) {
++				try {
++					const items = await navigator.clipboard.read();
++					const image = items.find(item => item.types.includes('image/png'));
++					if (image) url = URL.createObjectURL(await image.getType('image/png'));
++				} catch {
++					// Fall back to Blockbench's last copied selection.
++				}
++			}
++			if (url || copied?.data) await loadFromDataUrl(url || copied.data);
++			else Blockbench.showQuickMessage('Copy pixels in the texture panel first.');
++		} catch (error) {
++			console.error(error);
++			Blockbench.showQuickMessage('Could not paste this image.');
++		} finally {
++			if (url) URL.revokeObjectURL(url);
++			pasteBusy = false;
++		}
+--- a/js/uv/uv.js
++++ b/js/uv/uv.js
+@@ -4453 +4453 @@
+-					let move_with_selection_tool = Toolbox.selected.id == 'selection_tool' && op_mode == 'create' && settings.move_with_selection_tool.value && (clicked_val || layer?.in_limbo)
++					let move_with_selection_tool = Toolbox.selected.id == 'selection_tool' && (layer?.in_limbo || (op_mode == 'create' && settings.move_with_selection_tool.value && clicked_val))
+@@ -4859 +4859 @@
+-					if (tool.id == 'move_layer_tool' || (tool.id == 'selection_tool' && settings.move_with_selection_tool.value && TextureLayer.selected?.in_limbo)) {
++					if (tool.id == 'move_layer_tool' || (tool.id == 'selection_tool' && TextureLayer.selected?.in_limbo)) {

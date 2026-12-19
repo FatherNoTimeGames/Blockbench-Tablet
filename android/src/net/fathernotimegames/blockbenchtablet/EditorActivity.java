@@ -1,44 +1,51 @@
 package net.fathernotimegames.blockbenchtablet;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
-import android.provider.DocumentsContract;
-import android.widget.EditText;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.FileInputStream;
+import android.app.ApplicationExitInfo;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
-import android.provider.OpenableColumns;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
+import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.Toast;
-
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.text.DateFormat;
 import java.util.Collections;
+import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public final class EditorActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -72,7 +79,39 @@ public final class EditorActivity extends Activity {
         editor.loadUrl("https://" + HOST + ROOT + "index.html");
     }
 
+    private boolean editorReady() {
+        return editor != null && !isDestroyed() && !isFinishing();
+    }
+
+    private void destroyEditor() {
+        WebView old = editor;
+        editor = null;
+        if (old == null) return;
+        if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
+        old.destroy();
+    }
+
     private final class LocalEditorClient extends WebViewClient {
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            if (view != editor) return true;
+            openCallback = null;
+            destroyEditor();
+            String reason = detail.didCrash() ? "The editor renderer crashed."
+                    : "Android stopped the editor renderer.";
+            projectPreferences().edit().putString("rendererReason", reason)
+                    .putLong("rendererTime", System.currentTimeMillis()).apply();
+            if (!isFinishing() && !isDestroyed()) {
+                new AlertDialog.Builder(EditorActivity.this)
+                        .setTitle("Editor interrupted")
+                        .setMessage(reason + " Reopen and check Recover and Autosaves for your latest work.")
+                        .setCancelable(false)
+                        .setPositiveButton("Reopen", (dialog, which) -> recreate())
+                        .setNegativeButton("Close", (dialog, which) -> finish()).show();
+            }
+            return true;
+        }
+
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             return loadBundledAsset(request.getUrl());
@@ -147,7 +186,54 @@ public final class EditorActivity extends Activity {
                 Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
+    private String lastExit() {
+        SharedPreferences prefs = projectPreferences();
+        long time = prefs.getLong("rendererTime", 0);
+        String reason = prefs.getString("rendererReason", "");
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                ActivityManager manager = getSystemService(ActivityManager.class);
+                for (ApplicationExitInfo exit : manager.getHistoricalProcessExitReasons(null, 0, 12)) {
+                    if (!getApplicationInfo().processName.equals(exit.getProcessName())
+                            || exit.getTimestamp() <= time) continue;
+                    String label = switch (exit.getReason()) {
+                        case ApplicationExitInfo.REASON_LOW_MEMORY -> "Android reported low memory.";
+                        case ApplicationExitInfo.REASON_CRASH -> "Android reported an app crash.";
+                        case ApplicationExitInfo.REASON_CRASH_NATIVE -> "Android reported a native crash.";
+                        case ApplicationExitInfo.REASON_ANR -> "The app stopped responding.";
+                        case ApplicationExitInfo.REASON_SIGNALED -> "Process ended by signal " + exit.getStatus() + ".";
+                        case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Android reported high resource use.";
+                        default -> null;
+                    };
+                    if (label != null) {
+                        reason = label;
+                        time = exit.getTimestamp();
+                    }
+                }
+            } catch (RuntimeException unavailable) {
+                Log.w("BlockbenchTablet", "Exit history unavailable", unavailable);
+            }
+        }
+        if (time == 0) return "No recent crash or memory termination was recorded.";
+        return DateFormat.getDateTimeInstance().format(new Date(time)) + "\n" + reason;
+    }
+
     private final class ProjectStorage {
+        @JavascriptInterface
+        public void showLastExit() {
+            runOnUiThread(() -> {
+                if (!editorReady()) return;
+                fileWriter.execute(() -> {
+                    String report = lastExit();
+                    runOnUiThread(() -> {
+                        if (editorReady()) new AlertDialog.Builder(EditorActivity.this)
+                                .setTitle("Last app interruption").setMessage(report)
+                                .setPositiveButton("OK", null).show();
+                    });
+                });
+            });
+        }
+
         @JavascriptInterface
         public String recentProjects() {
             return recentDocuments().toString();
@@ -156,7 +242,7 @@ public final class EditorActivity extends Activity {
         @JavascriptInterface
         public void openRecent(String documentId) {
             runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing() || openCallback != null || pendingProject != null) {
+                if (!editorReady() || openCallback != null || pendingProject != null) {
                     return;
                 }
                 JSONArray recent = recentDocuments();
@@ -180,7 +266,7 @@ public final class EditorActivity extends Activity {
         @JavascriptInterface
         public void saveModel(String name, String content, String target) {
             runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) return;
+                if (!editorReady()) return;
                 if (pendingProject != null || openCallback != null) {
                     editor.evaluateJavascript("window.dispatchEvent(new CustomEvent('tablet-model-saved'))", null);
                     return;
@@ -201,7 +287,7 @@ public final class EditorActivity extends Activity {
         @JavascriptInterface
         public void saveProject(String name, String content, boolean binary) {
             runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) {
+                if (!editorReady()) {
                     return;
                 }
                 if (pendingProject != null || openCallback != null) {
@@ -228,6 +314,7 @@ public final class EditorActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (!editorReady()) return;
         if (request == OPEN_MODEL) {
             Uri[] opened = result == RESULT_OK ? selectedDocuments(data) : null;
             JSONArray selection = new JSONArray();
@@ -286,7 +373,7 @@ public final class EditorActivity extends Activity {
     }
 
     private void nameModel(Uri folder) {
-        if (isDestroyed()) return;
+        if (!editorReady()) return;
         if (folder == null) {
             chooseFolder();
             return;
@@ -357,7 +444,7 @@ public final class EditorActivity extends Activity {
     private void confirmModel(Uri uri) {
         String name = documentName(uri, null);
         runOnUiThread(() -> {
-            if (isDestroyed()) return;
+            if (!editorReady()) return;
             if (name == null || !name.equalsIgnoreCase(pendingProjectName)
                     || checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -381,7 +468,6 @@ public final class EditorActivity extends Activity {
         File copy = null;
         boolean writing = false;
         try {
-            byte[] bytes = pendingProject.getBytes(StandardCharsets.UTF_8);
             if (replacing) {
                 // Some providers truncate on open. Preserve a rollback copy first.
                 copy = File.createTempFile("previous-", ".bbmodel", getCacheDir());
@@ -393,12 +479,12 @@ public final class EditorActivity extends Activity {
             try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
                 if (stream == null) throw new IOException("Cannot open file");
                 writing = true;
-                stream.write(bytes);
+                writeText(stream, pendingProject);
                 stream.flush();
             }
             String name = documentName(uri, pendingProjectName);
             runOnUiThread(() -> {
-                if (isDestroyed()) return;
+                if (!editorReady()) return;
                 updateRecent(uri, name);
                 endModel(uri, null);
             });
@@ -428,6 +514,15 @@ public final class EditorActivity extends Activity {
         }
     }
 
+    // Bound temporary encoding buffers even for projects with large embedded textures.
+    private static void writeText(OutputStream stream, String content) throws IOException {
+        OutputStreamWriter writer = new OutputStreamWriter(stream, StandardCharsets.UTF_8);
+        for (int offset = 0; offset < content.length(); offset += 16384) {
+            writer.write(content, offset, Math.min(16384, content.length() - offset));
+        }
+        writer.flush();
+    }
+
     private static void transfer(InputStream in, OutputStream out) throws IOException {
         if (in == null || out == null) throw new IOException("Stream unavailable");
         byte[] buffer = new byte[32768];
@@ -442,7 +537,7 @@ public final class EditorActivity extends Activity {
 
     private void endModel(Uri uri, String error) {
         pendingProject = null;
-        if (isDestroyed()) return;
+        if (!editorReady()) return;
         String detail = uri == null ? "null" : "{id:" + JSONObject.quote(uri.toString())
                 + ",name:" + JSONObject.quote(documentName(uri, pendingProjectName)) + "}";
         editor.evaluateJavascript("window.dispatchEvent(new CustomEvent('tablet-model-saved',"
@@ -477,7 +572,7 @@ public final class EditorActivity extends Activity {
                     stream.write(Base64.decode(part, Base64.NO_WRAP));
                 }
             } else {
-                stream.write(content.getBytes(StandardCharsets.UTF_8));
+                writeText(stream, content);
             }
             stream.flush();
         } catch (IOException | RuntimeException error) {
@@ -561,7 +656,7 @@ public final class EditorActivity extends Activity {
             return;
         }
         projectPreferences().edit().putString("recent", next.toString()).apply();
-        if (!isDestroyed()) {
+        if (editorReady()) {
             editor.evaluateJavascript("window.dispatchEvent(new Event('tablet-recent-changed'))", null);
         }
     }
@@ -580,7 +675,7 @@ public final class EditorActivity extends Activity {
             }
             String displayName = documentName(uri, name);
             runOnUiThread(() -> {
-                if (!isDestroyed()) {
+                if (editorReady()) {
                     updateRecent(uri, displayName);
                     editor.evaluateJavascript("window.dispatchEvent(new CustomEvent('tablet-open-project',"
                             + "{detail:{id:" + JSONObject.quote(uri.toString())
@@ -591,7 +686,7 @@ public final class EditorActivity extends Activity {
         } catch (IOException | RuntimeException error) {
             Log.w("BlockbenchTablet", "Could not reopen recent project", error);
             runOnUiThread(() -> {
-                if (!isDestroyed()) {
+                if (editorReady()) {
                     notifyUser("Could not reopen this project. Use Open Model to locate it.");
                 }
             });
@@ -600,7 +695,7 @@ public final class EditorActivity extends Activity {
 
     private void completeWrite(boolean saved) {
         pendingProject = null;
-        if (!isDestroyed()) {
+        if (editorReady()) {
             finishSave(saved, saved ? null : "Could not write the file.");
         }
     }
@@ -629,8 +724,7 @@ public final class EditorActivity extends Activity {
     protected void onDestroy() {
         finishOpen(null);
         fileWriter.shutdown();
-        editor.removeJavascriptInterface("TabletProjectStorage");
-        editor.destroy();
+        destroyEditor();
         super.onDestroy();
     }
 }

@@ -26,6 +26,7 @@ const origin = 'https://appassets.androidplatform.net/editor/';
       };
       window.calls=[];
       window.TabletProjectStorage={
+        showLastExit(){window.showReport=true;},
         saveModel(){},recentProjects:()=>'[]',
         saveProject:(name,data,binary)=>calls.push({name,data,binary})
       };
@@ -124,6 +125,9 @@ const origin = 'https://appassets.androidplatform.net/editor/';
     await page.reload();
     await page.waitForFunction(() => window.Blockbench?.setup_successful);
     await checkMeshTools(page);
+    await page.reload();
+    await page.waitForFunction(() => window.Blockbench?.setup_successful);
+    await checkPaint(page);
     console.log('PASS');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
@@ -204,4 +208,83 @@ async function checkMeshTools(page) {
       await drag('mouseReleased',x+10,y+9);
       assert(!await page.evaluate(()=>Preview.selected.selection.box.isConnected));
     }
+}
+
+async function checkPaint(page) {
+  await page.evaluate(async()=>{
+    BarItems.tablet_last_exit.trigger();
+    if(!window.showReport) throw Error('Exit report action');
+    newProject(Formats.free);
+    Project.texture_width=Project.texture_height=32;
+    const cube=new Cube({box_uv:false}).init().select();
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=32;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#00ff00';
+    ctx.fillRect(0,0,32,32);
+    ctx.fillStyle='#ff0000';
+    ctx.fillRect(6,6,4,4);
+    const tex=new Texture({name:'test.png',width:32,height:32});
+    tex.fromDataURL(canvas.toDataURL()).add(false).select();
+    await tex.img.decode();
+    cube.applyTexture(tex,true);
+    Modes.options.paint.select();
+    BarItems.selection_tool.select();
+    Prop.active_panel='uv';
+    Canvas.updateAll();
+    const denied=async()=>{throw Error('System clipboard unavailable')};
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{read:denied,write:denied}});
+  });
+  await page.waitForTimeout(400);
+  const client=await page.context().newCDPSession(page);
+  const frame=await page.locator('#uv_frame').boundingBox();
+  const pen=(type,n)=>client.send('Input.dispatchMouseEvent',{
+    type,pointerType:'pen',button:type==='mouseMoved'?'none':'left',
+    buttons:type==='mouseReleased'?0:1,clickCount:1,
+    x:frame.x+(n+.5)*frame.width/32,y:frame.y+(n+.5)*frame.height/32
+  });
+  async function drag(a,b) {
+    await pen('mousePressed',a);
+    await pen('mouseMoved',b);
+    await pen('mouseReleased',b);
+  }
+  await drag(5,11);
+  await page.evaluate(()=>{
+    const event=new KeyboardEvent('keydown',{ctrlKey:true});
+    BarItems.copy.trigger(event);
+    BarItems.paste.trigger(event);
+  });
+  await page.waitForFunction(()=>Texture.selected.selected_layer?.in_limbo);
+  const offset=()=>page.evaluate(()=>Texture.selected.selected_layer.offset.slice());
+  const start=await offset();
+  await drag(8,19);
+  assert.deepEqual(await offset(),start.map(x=>x+11));
+  await page.locator('.uv_layer_limbo_options button').last().click();
+  const colors=await page.evaluate(()=>[7,18].map(i=>[...Texture.selected.ctx.getImageData(i,i,1,1).data]));
+  assert.deepEqual(colors,[[255,0,0,255],[255,0,0,255]]);
+  await page.evaluate(()=>{
+    const tex=Texture.selected;
+    tex.activateLayers(false);
+    const layer=tex.layers[0];
+    layer.setSize(257,129);
+    const states=[layer.canvas.toDataURL()];
+    const begin=Undo.index;
+    for(let i=0;i<24;i++) {
+      Undo.initEdit({layers:[layer],bitmap:true});
+      layer.ctx.fillStyle='#5599cc';
+      layer.ctx.fillRect(i*11,i*5,4,4);
+      if(i===23) layer.ctx.clearRect(256,128,1,1);
+      Undo.finishEdit('Test history');
+      states.push(layer.canvas.toDataURL());
+    }
+    if(Undo.index!==begin+24) throw Error('Short paint history');
+    for(let i=23;i>=0;i--) {
+      Undo.undo();
+      if(layer.canvas.toDataURL()!==states[i]) throw Error('Undo mismatch '+i);
+    }
+    for(let i=1;i<=24;i++) {
+      Undo.redo();
+      if(layer.canvas.toDataURL()!==states[i]) throw Error('Redo mismatch '+i);
+    }
+  });
 }

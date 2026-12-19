@@ -166,6 +166,13 @@
 
     window.TabletFiles = {picked, opened, save, snapshot, restore, exportFile};
     window.addEventListener('load', () => {
+        if (storage.showLastExit) {
+            const report = new Action('tablet_last_exit', {
+                name:'Last App Interruption', icon:'info', category:'help',
+                click:() => storage.showLastExit()
+            });
+            MenuBar.addAction(report,'help.0');
+        }
         Blockbench.on('saved_state_changed', ({project, saved}) => {
             if (!saved) revisions.set(project, (revisions.get(project) || 0) + 1);
         });

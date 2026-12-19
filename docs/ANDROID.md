@@ -12,6 +12,14 @@ The writer checks for name collisions, copies the old bytes to temporary storage
 
 **Provisional** — Store one autosave per edited tab in a separate IndexedDB database, up to ten recent snapshots across tabs and sessions. This protects manual saves from unconfirmed overwrites. Switching away from a changed tab also takes a snapshot. During an unfinished edit, skip tab-switch snapshots and keep one pending timer retry for the active project. Switching tabs cancels that retry to avoid capturing another project. Android can pause timers in the background. Open a copy from Autosaves on the start page and use Save Project to keep it. Clearing app storage or uninstalling removes these copies.
 
+## Crash diagnostics
+
+**Confirmed report** — A tablet running a pre-0.7.0 build sometimes dropped to the Android home screen. The cause on that device is open. In 0.7.1, **Help → Last App Interruption** displays the latest recorded renderer failure or relevant app exit. On Android 11 and newer the app queries Android’s recent exit history. Compare the timestamp with the incident. The report stays on the tablet and contains a time and reason, without project contents.
+
+If the WebView renderer dies, the app disposes of that view and offers Reopen. Check Recover and Autosaves on the start page. Android can also terminate the entire process, which requires launching the app again. Only completed snapshots can be restored. Project and text export writes now encode in chunks to reduce peak memory.
+
+**Verification** — With a 512 × 512 layer and 128 synthetic 2 × 2 edits, Chromium backing storage after garbage collection increased about 256 MiB on 0.6.3 and 1.5 MiB on 0.7.1. All 128 edits were retained. This measures buffer growth in the test, not total application memory. A 90-edit full-layer test kept 64 Undo steps. See [layer history](INPUT.md#selection-and-paste) for the tradeoff.
+
 ## Build
 
 Use Linux, Node.js 22, JDK 17 or newer, Android SDK Platform 35 and Build Tools 35.0.1. Set ANDROID_SDK_ROOT or ANDROID_HOME, then run `./scripts/build-apk.sh`. The signed debug APK is written to `build/Blockbench-Tablet.apk`. Local rebuilds reuse the keystore under `build/`. An APK signed with a different key requires a fresh install.
@@ -41,4 +49,4 @@ For the next tablet check, install the update, turn on airplane mode, save a cub
 
 ## Packaged regression test
 
-Extract the APK into a scratch directory. With Playwright and Chromium installed, run `node tests/editor.cjs <extracted-directory>/assets/editor`. Set CHROME for a custom Chromium executable. The [test](../tests/editor.cjs) blocks external requests and simulates the Android bridge. It checks [mesh editing](INPUT.md#mesh-editing), seam isolation, PNG cancellation and retry, queued binary and text exports, and autosave restoration of a mesh, texture and keyed animation. Native storage still needs the tablet check above.
+Extract the APK into a scratch directory. With Playwright and Chromium installed, run `node tests/editor.cjs <extracted-directory>/assets/editor`. Set CHROME for a custom Chromium executable. The [test](../tests/editor.cjs) blocks external requests and simulates the Android bridge. It checks clipboard denial, paste placement, pixel-exact layered Undo and Redo, [mesh editing](INPUT.md#mesh-editing), seam isolation, PNG cancellation and retry, queued binary and text exports, and autosave restoration of a mesh, texture and keyed animation. Native storage still needs the tablet check above.
