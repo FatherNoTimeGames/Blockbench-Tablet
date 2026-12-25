@@ -19,7 +19,10 @@ Design review for a built-in, offline File → Export → Bake Sprite Sheet comm
 
 **Provisional** — Call this option **Lock Scale**. Keep the orthographic pixels per model unit and the model anchor. Calculate one padded rectangle around the combined visible bounds of every requested view and, later, every sampled pose. Apply it to every cell so the pivot stays at a consistent pixel position throughout the bake. A different bake can have different cell dimensions. Show the resulting size and pivot before export.
 
-**Open** — Should the previous cell size be a minimum, expanding only when needed, or should each bake trim all spare space? Expanding symmetrically around a stable ground anchor can keep the same relative pivot across equipment swaps. Tight trimming can require different pivot offsets between sheets.
+**Confirmed** — Offer two crop modes with Lock Scale. Both use one cell size and pivot throughout the sheet to prevent jitter.
+
+- **Auto Crop (default)** fits the smallest padded rectangle that contains all requested views and poses. It saves space, but the pivot offset may differ between sheets.
+- **Expand Only** keeps the previous cell dimensions as a minimum and grows the frame only when needed to fit the visible geometry and padding. Switching back to smaller equipment preserves the larger frame.
 
 ## First milestone
 
@@ -27,6 +30,6 @@ Design review for a built-in, offline File → Export → Bake Sprite Sheet comm
 
 Use an orthographic camera, adjustable elevation and starting angle, presets, a directional preview, shared framing and padding, and a transparent PNG. Verify an asymmetric character at several angles. Check selection highlights, clipping, cancellation, repeated exports and editor restoration. Review actual screenshots and exported sheets before expanding to animation.
 
-**Provisional check** — Bake the same pose with a sword and a long spear using [Lock Scale](#camera-and-framing). Verify equal body height at matching angles, intact spear tips, and a stable ground anchor when cycling through views.
+**Provisional check** — Bake the same pose with a sword and a long spear using [Lock Scale](#camera-and-framing). Verify equal body height at matching angles, intact spear tips, and a stable ground anchor when cycling through views. Switch back to the sword. Auto Crop should return to the original size and Expand Only should retain the larger cell.
 
 **Provisional next step** — Sample one animation at a time, with frames across columns and directions down rows. Verify timing, loop boundaries and shared framing before adding multi-clip jobs.
