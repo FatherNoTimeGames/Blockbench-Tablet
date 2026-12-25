@@ -39,6 +39,8 @@ The pinned upstream source, the patch, the Android wrapper, and the build script
 
 ## Model exports
 
+The [sprite sheet command](SPRITE-SHEETS.md) uses the same queued picker for one PNG. See the [renderer tablet check](SPRITE-SHEETS.md#tablet-check).
+
 **Confirmed** — Confirm in the glTF options opens Android's Create Document picker for each .gltf or .glb export. The WebView cannot save these through the upstream browser download path. The editor passes JSON as text and base64-encodes binary GLB for the string bridge. Android decodes aligned chunks and signals success after closing the stream. Export leaves the project destination and recents unchanged. As of 0.6.3, standard exports including PNG textures, text and ZIP files use the picker in sequence. The editor sends an explicit binary flag so renaming a file cannot change how Android writes its bytes. A canceled write skips the success callback. Custom writers retain their own behavior. Input and layout work are tracked in the [roadmap](ROADMAP.md).
 
 ## Recent projects

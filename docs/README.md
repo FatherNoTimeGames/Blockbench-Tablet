@@ -5,7 +5,7 @@ Adapt the Blockbench web editor into an offline Android APK for making low-poly 
 - [Status and next task](STATUS.md)
 - [Android build and tablet check](ANDROID.md)
 - [Roadmap and model switching](ROADMAP.md)
-- [Sprite sheet renderer design](SPRITE-SHEETS.md)
+- [Bake Sprite Sheet guide and testing](SPRITE-SHEETS.md)
 - [Plugin evaluation](PLUGINS.md)
 - [Input and painting requirements](INPUT.md)
 - [Mesh UV tools](UV.md)
