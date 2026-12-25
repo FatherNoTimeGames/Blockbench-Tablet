@@ -28,7 +28,7 @@ Select faces in Face mode and choose **Mesh → Flatten Faces**. The plane passe
 
 **Confirmed in 0.4.3** — In the 3D viewport, starting a drag directly on a visible transform handle gives that handle priority over geometry and navigation for both pen and finger. Blockbench listens for mouse or legacy touch drags on handles. Android stylus motion can arrive solely as pointer events, and the tablet layer suppresses legacy touch events to prevent duplicate gestures. The [tablet input handler](../android/tablet.js) now forwards the captured pointer to the [native Blockbench transform handlers](../patches/tablet.patch). Other canvas contacts cannot take over a transform. Check Move, Resize and Rotate with a mesh and a selected face. Verify that Undo reverses each drag and that dragging off the handles still orbits.
 
-**Phase 2 prototype.** Away from handles, one finger orbits a perspective view or pans the texture. Two fingers pan and pinch to zoom. Texture options use the last pen contact or the center after navigation. While the pen is down, finger gestures are ignored on the canvas to reduce palm interference. The native Blockbench brush receives pen pressure. Hardware performance remains open.
+**Phase 2 prototype.** Away from handles, one finger orbits a perspective view or pans the texture. Two fingers pan and pinch to zoom. Texture options use the last pen contact or the center after navigation. While the pen is down, finger gestures are ignored on the canvas to reduce palm interference. The native Blockbench brush receives pen pressure. See [physical device results](STATUS.md#status) for the current S Pen check.
 
 **Confirmed in Phase 3.** Drag the S Pen from empty space in an unlocked perspective viewport to orbit in Edit or Paint. Starting over geometry keeps the active tool. Shift preserves the original selection gesture. The lower-left viewport ••• keeps clear of the compass and opens the last clicked element’s menu even after navigating. Missing or locked targets fall back to viewport options. The button bypasses secondary brush actions to avoid painting an accidental dot.
 
@@ -43,7 +43,7 @@ With a textured test mesh, paint short strokes and hold the S Pen in one place f
 
 ## Texture stroke testing
 
-**Open on hardware.** Tanner noticed a possible delay and a stationary cursor in the Texture panel. In Chromium at 80%, the bitmap updated before pen lift for a 32×32 texture and a 256×256 texture with five layers. With a hover event before contact the outline followed the stroke. Without hover, the texture still updated and the outline stayed hidden. The native 2D outline uses hover to activate, then advances at brush spacing during contact. These checks do not measure the tablet’s input-to-display latency. Upstream recomposites all visible layers per brush update, which could increase latency on larger textures.
+**Earlier observation.** Tanner noticed a possible delay and a stationary cursor in the Texture panel. In Chromium at 80%, the bitmap updated before pen lift for a 32×32 texture and a 256×256 texture with five layers. With a hover event before contact the outline followed the stroke. Without hover, the texture still updated and the outline stayed hidden. The native 2D outline uses hover to activate, then advances at brush spacing during contact. These checks do not measure the tablet’s input-to-display latency. Upstream recomposites all visible layers per brush update, which could increase latency on larger textures.
 
 ## Face-centered mirror paint
 
