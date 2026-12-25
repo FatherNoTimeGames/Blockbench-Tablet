@@ -51,7 +51,7 @@ cp "$root/android/tablet-layout.js" "$root/android/tablet-layout.css" "$editor/"
 cp -r "$root/android/sprites" "$editor/"
 sed -i '/meta name="viewport"/a\    <script src="tablet.js"></script><script src="tablet-files.js"></script>' "$editor/index.html"
 sed -i '/<script src="tablet.js"/a\    <link rel="stylesheet" href="tablet-layout.css">\n    <script src="tablet-layout.js" defer></script><script src="unwrap.js" defer></script><script src="tablet-uv.js" defer></script><script src="uv-tools.js" defer></script><script src="mesh-tools.js" defer></script><script src="tablet-history.js" defer></script>' "$editor/index.html"
-sed -i '/<script src="tablet-layout.js"/a\    <link rel="stylesheet" href="sprites/baker.css"><script src="sprites/capture.js" defer></script><script src="sprites/baker.js" defer></script>' "$editor/index.html"
+sed -i '/<script src="tablet-layout.js"/a\    <link rel="stylesheet" href="sprites/baker.css"><script src="sprites/capture.js" defer></script><script src="sprites/motion.js" defer></script><script src="sprites/clips.js" defer></script><script src="sprites/baker.js" defer></script>' "$editor/index.html"
 mapfile -t java_sources < <(find "$root/android/src" -type f -name '*.java' | sort)
 javac -source 17 -target 17 -classpath "$platform" -d "$stage/classes" "${java_sources[@]}"
 jar --create --file "$stage/classes.jar" -C "$stage/classes" .

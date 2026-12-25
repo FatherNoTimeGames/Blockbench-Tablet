@@ -1,4 +1,4 @@
-// Static sprite capture. Never reparent an editor object or change shared geometry.
+// Shared sprite capture. Never reparent an editor object or change shared geometry.
 (() => {
     const counts = [1, 2, 4, 8, 16, 32];
     const maxPixels = 4194304;
@@ -31,6 +31,7 @@
                 const world = matrixFor(source, rest);
                 if (!world) continue;
                 const copy = new THREE.Mesh(source.geometry.clone(), source.material);
+                copy.userData.sourceElement = element;
                 scene.add(copy);
                 copy.matrixAutoUpdate = false;
                 copy.matrix.copy(world);
@@ -90,21 +91,43 @@
         return box;
     }
 
-    async function plan(scene, o, lock, tick) {
+    async function plan(scene, o, lock, tick, jobs) {
         validate(o);
         const anchor = lock ? lock.anchor.clone() : new THREE.Vector3();
-        if (!lock && o.anchor === 'center') {
-            const axis = {x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1)};
-            bounds(scene, axis, anchor).getCenter(anchor);
-        }
-        const box = new THREE.Box3(), views = [];
+        const axis = {x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1)};
+        const center = !lock && o.anchor === 'center';
+        const modelBox = new THREE.Box3(), box = new THREE.Box3(), views = [];
         for (let i = 0; i < o.count; i++) {
             const angle = ((o.start + i*360/o.count) % 360 + 360) % 360;
-            const view = basis(angle, o.elevation);
-            views.push(view);
-            box.union(bounds(scene, view, anchor));
-            if (i%4 === 3) await tick();
+            views.push(basis(angle, o.elevation));
         }
+        const frames = jobs.reduce((n,j)=>n+j.times.length,0);
+        if (frames*o.count > SpriteMotion.maxFrames)
+            throw Error('Too many cells. Reduce the range, directions or FPS.');
+        const largest = Math.max(...jobs.map(j=>j.times.length));
+        if (!lock) validateSheet(o.w,o.h,o.count,largest);
+        const perView = views.map(()=>new THREE.Box3());
+        const zero = new THREE.Vector3();
+        let sampled = 0, last = performance.now();
+        for (const job of jobs) {
+            for (const time of job.times) {
+                if (job.clip) SpriteMotion.sample(scene,job.clip,time);
+                if (center) modelBox.union(bounds(scene,axis,zero));
+                for (let i=0;i<views.length;i++) {
+                    perView[i].union(bounds(scene,views[i],zero));
+                    if (performance.now()-last > 12) {
+                        await tick(sampled,frames);
+                        last = performance.now();
+                    }
+                }
+                sampled++;
+            }
+        }
+        if (center) modelBox.getCenter(anchor);
+        views.forEach((v,i)=>{
+            const offset=new THREE.Vector3(anchor.dot(v.x),anchor.dot(v.y),anchor.dot(v.z));
+            box.union(perView[i].translate(offset.negate()));
+        });
         const size = box.getSize(new THREE.Vector3());
         const scale = lock ? lock.scale : Math.min((o.w-2*o.pad)/size.x, (o.h-2*o.pad)/size.y);
         if (!(scale > 0 && Number.isFinite(scale) && size.x > 1e-7 && size.y > 1e-7))
@@ -124,9 +147,17 @@
             h = Math.round(py + edge(-box.min.y,lock.h-lock.py));
         }
         const height = h*o.count;
-        if (w<1 || h<1 || w>2048 || h>2048 || height>8192 || w*height>maxPixels)
-            throw Error('Sheet too large. Reduce size or views, or unlock scale. Limit 4 MP and 8192 px tall.');
+        validateSheet(w,h,o.count,largest);
         return {views, w, h, height, scale, anchor, px, py, depth: Math.max(Math.abs(box.min.z),Math.abs(box.max.z))+1};
+    }
+
+    function validateSheet(w,h,count,columns) {
+        const width=w*columns, height=h*count;
+        if (w<1 || h<1 || w>2048 || h>2048 || width>8192 || height>8192 || width*height>maxPixels) {
+            const limit=Math.min(Math.floor(8192/w),Math.floor(maxPixels/(w*height)));
+            throw Error('Sheet too large. Reduce cell size or directions.'+
+                (columns>1 && limit>0 ? ' Try '+limit+' frames or fewer.' : ' Limit 4 MP and 8192 px per side.'));
+        }
     }
 
     function cameraFor(plan, view) {
@@ -162,15 +193,15 @@
             restore();
             throw error;
         }
-        function draw(ctx, i, y) {
+        function draw(ctx, i, y, x=0) {
             renderer.render(scene, cameraFor(plan, plan.views[i]));
             if (gl.isContextLost()) throw Error('Graphics context lost. No sheet saved.');
             if (o.solid) {
                 ctx.fillStyle = o.color;
-                ctx.fillRect(0, y, w, h);
+                ctx.fillRect(x, y, w, h);
             }
             ctx.imageSmoothingEnabled = o.smooth;
-            ctx.drawImage(renderer.domElement, 0, y, w, h);
+            ctx.drawImage(renderer.domElement, x, y, w, h);
         }
         return {draw, restore};
     }

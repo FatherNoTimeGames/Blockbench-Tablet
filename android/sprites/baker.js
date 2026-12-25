@@ -19,9 +19,30 @@
                 <div id="bs-stage"><div id="bs-frame"><canvas></canvas><span id="bs-pivot"></span></div></div>
                 <div class="bs-bar bs-nav"><button id="bs-prev" aria-label="Previous view">❮</button>
                     <output id="bs-view"></output><button id="bs-next" aria-label="Next view">❯</button></div>
+                <div id="bs-transport" hidden>
+                    <button id="bs-play">Play</button><input type="range" id="bs-seek" aria-label="Animation frame" min="0" step="1">
+                    <output id="bs-clock"></output>
+                </div>
                 <div id="bs-data"></div>
             </section>
             <fieldset>
+                <div id="bs-mode"><button id="bs-static">Static</button><button id="bs-animated">Animation</button></div>
+                <section id="bs-clips" hidden>
+                    <div class="bs-bar" id="bs-choose">
+                        <b id="bs-selected"></b><button id="bs-all">All</button><button id="bs-only">Only this</button>
+                    </div>
+                    <div id="bs-list"></div>
+                    <div class="bs-bar"><b id="bs-range"></b><button id="bs-full">Full range</button></div>
+                    <div class="bs-row">
+                        <label>FPS<input type="number" name="fps" min="1" max="60"></label>
+                        <label>Start (s)<input type="number" name="from" step="any" min="0"></label>
+                        <label>End (s)<input type="number" name="to" step="any" min="0"></label>
+                    </div>
+                    <div class="bs-row">
+                        <label class="bs-check"><input type="checkbox" name="loop">Loop</label>
+                        <label class="bs-check"><input type="checkbox" name="bundle">PNG + JSON (ZIP)</label>
+                    </div>
+                </section>
                 <div class="bs-row"><label>Camera preset<select name="preset">
                     ${[...Object.keys(presets),'Custom'].map(p=>'<option>'+p+'</option>').join('')}
                 </select></label><label>Elevation °<input type="number" step="any" name="elevation" min="0" max="90"></label></div>
@@ -30,7 +51,7 @@
                 <div id="bs-views" aria-label="Starting view">
                     ${[5,4,3,6,-1,2,7,0,1].map(i=>i<0?'<span>Start view</span>':'<button data-view="'+i+'">'+views[i]+'</button>').join('')}
                 </div>
-                <div class="bs-row"><label>Pose<select name="rest"><option value="false">Current pose</option>
+                <div class="bs-row"><label id="bs-pose">Pose<select name="rest"><option value="false">Current pose</option>
                     <option value="true">Rest pose</option></select></label>
                     <label>Anchor<select name="anchor"><option value="ground">Ground origin</option>
                     <option value="center">Model center</option></select></label></div>
@@ -64,7 +85,7 @@
         const info = $('#bs-info'), bake = $('#bs-bake'), cancel = $('#bs-cancel');
         const stage = $('#bs-stage'), frame = $('#bs-frame'), canvas = $('canvas');
         const progress = $('progress');
-        let scene, pose, current, revision = 0, index = 0, zoom = 0, busy = false, stopped = false, timer;
+        let scene, current, revision = 0, index = 0, zoom = 0, busy = false, stopped = false, timer;
         const previous = saved.get(project);
         // Keep the current pose frozen while switching between the two pose previews.
         const scenes = new Map();
@@ -80,6 +101,11 @@
             else field.value = value;
         }
         fields.locked.checked = !!lock;
+        const clips=window.spriteClips(dialog,previous?.clips,schedule,()=>{
+            if (!current || busy) return false;
+            try { drawFrame(); return true; }
+            catch(error) { fail(error); return false; }
+        });
         function options() {
             const o = {};
             for (const [key,value] of Object.entries(defaults)) {
@@ -103,19 +129,27 @@
             info.classList.toggle('bs-error',error);
         }
         function fail(error) {
+            clips.reset(null);
             current = null;
             bake.disabled = true;
             frame.hidden = true;
             $('#bs-size').textContent = $('#bs-view').textContent = $('#bs-data').textContent = '';
             message(error.message || 'Unable to render this view.', true);
         }
+        function drawFrame() {
+            const {plan:p,o}=current;
+            if (clips.active) SpriteMotion.sample(scene,clips.active,clips.time);
+            const ctx=canvas.getContext('2d');
+            ctx.clearRect(0,0,p.w,p.h);
+            const surface=capture.surface(scene,p,o);
+            try { surface.draw(ctx,index,0); }
+            finally { surface.restore(); }
+        }
         function preview() {
             const {plan:p, o} = current;
             canvas.width = p.w;
             canvas.height = p.h;
-            const surface = capture.surface(scene,p,o);
-            try { surface.draw(canvas.getContext('2d'),index,0); }
-            finally { surface.restore(); }
+            drawFrame();
             const angle = p.views[index].angle;
             $('#bs-view').textContent = (index+1)+' / '+o.count+'   ·   '+(views[angle/45] || 'Custom')+'   ·   '+Number(angle.toFixed(3))+'°';
             $('#bs-size').textContent = p.w+' × '+p.h+' px';
@@ -127,10 +161,19 @@
             pivot.hidden = p.px<0 || p.px>p.w || p.py<0 || p.py>p.h;
             frame.hidden = false;
             fit();
-            message('PNG   ·   '+p.w+' × '+p.height+' px   ·   '+o.count+' row'+(o.count===1?'':'s')+'   ·   '+(p.w*p.height/262144).toFixed(2)+' MiB raw');
+            const jobs=current.jobs;
+            const width=p.w*Math.max(...jobs.map(j=>j.times.length));
+            const format=clips.bundle ? 'ZIP' : 'PNG';
+            const total=jobs.reduce((n,j)=>n+j.times.length*o.count,0);
+            bake.textContent='Bake '+format;
+            const size=jobs.length>1 ? jobs.length+' sheets' : width+' × '+p.height+' px';
+            const usage=jobs.length>1 ? ' MiB largest sheet' : ' MiB raw';
+            message(format+' · '+size+' · '+total+' cells · '+(width*p.height/262144).toFixed(2)+usage);
             bake.disabled = false;
         }
         function schedule() {
+            if (busy) return;
+            clips.reset(null);
             const id = ++revision;
             clearTimeout(timer);
             index = 0;
@@ -149,17 +192,19 @@
             timer = setTimeout(async()=>{
                 try {
                     capture.validate(o);
-                    if (pose !== o.rest || !scene) {
-                        if (!scenes.has(o.rest)) scenes.set(o.rest,capture.snapshot(o.rest));
-                        scene = scenes.get(o.rest);
-                        pose = o.rest;
-                    }
-                    const plan = await capture.plan(scene,o,lock,async()=>{
-                        await wait();
+                    const jobs=clips.jobs();
+                    const key=clips.active ? 'animation' : o.rest;
+                    if (!scenes.has(key)) scenes.set(key,capture.snapshot(true));
+                    scene=scenes.get(key);
+                    const plan=await capture.plan(scene,o,lock,async(n,total)=>{
                         if (id!==revision) throw Error('Preview superseded');
-                    });
+                        message('Framing '+(n+1)+' of '+total+' poses…');
+                        await wait();
+                        if (id!==revision || project!==Project) throw Error('Preview superseded');
+                    },jobs);
                     if (id !== revision) return;
-                    current = {plan,o};
+                    current={plan,o,jobs};
+                    clips.reset(jobs.find(j=>j.clip===clips.active));
                     fields.locked.disabled = false;
                     preview();
                 } catch(error) { if (id===revision) fail(error); }
@@ -174,7 +219,8 @@
             }
             ++revision;
             clearTimeout(timer);
-            if (current) saved.set(project, {options:current.o,lock});
+            clips.stop();
+            if (current) saved.set(project, {options:current.o,lock,clips:clips.save()});
             scenes.forEach(capture.release);
             resize.disconnect();
             dialog.close();
@@ -185,37 +231,24 @@
             const {plan:p, o} = current;
             busy = true;
             stopped = false;
-            const sheet = document.createElement('canvas');
+            clips.stop();
+            const bundle=clips.bundle;
+            const {jobs}=current;
+            const check=()=>{ if (stopped || project!==Project) throw Error('Bake canceled.'); };
+            const update=(text,ratio)=>{ message(text); progress.value=ratio; };
             const panel = $('fieldset');
-            panel.disabled = bake.disabled = true;
+            $('main').inert = panel.disabled = bake.disabled = true;
             dialog.classList.add('bs-busy');
             progress.hidden = false;
             progress.value = 0;
             cancel.textContent = 'Stop';
             let result;
             try {
-                sheet.width = p.w;
-                sheet.height = p.height;
-                const ctx = sheet.getContext('2d');
-                if (!ctx) throw Error('Cannot allocate sheet. Try a smaller size.');
-                const surface = capture.surface(scene,p,o);
-                try {
-                    for (let i=0; i<o.count; i++) {
-                        message('Rendering '+(i+1)+' of '+o.count);
-                        await new Promise(resolve=>requestAnimationFrame(resolve));
-                        if (stopped || project!==Project) return;
-                        surface.draw(ctx,i,i*p.h);
-                        progress.value = (i+1)/o.count;
-                    }
-                } finally { surface.restore(); }
-                message('Encoding PNG…');
-                result = await new Promise(resolve=>sheet.toBlob(resolve,'image/png'));
-                if (!result) throw Error('PNG encoding failed. Try a smaller sheet.');
+                result=await SpriteMotion.encode(scene,p,o,jobs,bundle,update,check);
             } catch (error) {
                 message(error.message,true);
             } finally {
-                sheet.width = sheet.height = 0;
-                busy = panel.disabled = bake.disabled = false;
+                busy = $('main').inert = panel.disabled = bake.disabled = false;
                 dialog.classList.remove('bs-busy');
                 progress.hidden = true;
                 cancel.textContent = 'Cancel';
@@ -223,10 +256,13 @@
             }
             if (result && !stopped && project===Project) {
                 const name = (project.name || 'model').replace(/\.bbmodel$/i,'')+'_sprites';
+                const extension=bundle?'zip':'png';
+                const suffix=clips.active && !bundle ? '_'+SpriteMotion.safeName(clips.active.name) : '';
                 const nextLock = lock && o.crop==='expand' ? {...lock,w:p.w,h:p.h,px:p.px,py:p.py} : lock;
                 close();
-                Blockbench.export({name, type:'Sprite Sheet',extensions:['png'],savetype:'image',content:result},()=>{
-                    if (saved.get(project)?.lock === lock) saved.set(project,{options:o,lock:nextLock});
+                const prefs=saved.get(project);
+                Blockbench.export({name:name+suffix,type:'Sprite Sheet',extensions:[extension],savetype:bundle?'zip':'image',content:result},()=>{
+                    if (saved.get(project)===prefs) prefs.lock=nextLock;
                     Blockbench.showQuickMessage('Sprite sheet saved');
                 });
             }

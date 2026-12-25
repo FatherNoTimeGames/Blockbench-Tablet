@@ -16,7 +16,7 @@
 | 7 | Tablet UI optimization pass | Check [target merges, flatten and Ctrl selection](INPUT.md#mesh-editing). On the Galaxy Tab S10 Lite in landscape, complete a model → unwrap → paint → save workflow with touch and S Pen. Check that common actions are easy to reach, panels leave enough working space, and dialogs fit on screen. | Sol |
 | 8 | Stability and performance | Verify save and reopen, recovery, and responsiveness with representative projects on the tablet | Sol. Astra for difficult performance diagnosis. |
 
-**Renderer extension** — [Static sprite sheets](SPRITE-SHEETS.md#first-milestone) are ready for device review. Discuss the result before expanding to animation.
+**Renderer extension** — [Static and animated sprite sheets](SPRITE-SHEETS.md#animation-milestone) are ready for Phase 2 tablet review. Provisional follow-ups are pixel processing and lighting, additional formats and saved presets, variation batches, then full release testing. Review each milestone before expanding.
 
 **First prototype.** Can the stock web editor complete a local project round trip from an installed APK with the tablet offline? Use Blockbench's existing UI and a tiny sample mesh. Tanner reported a successful airplane-mode test. See the [input checks](INPUT.md) for pen and gesture coverage. GitHub Actions builds the APK.
 
